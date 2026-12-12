@@ -1,34 +1,33 @@
 # Design direction
 
-**Dropbook** is the dispatcher's **logbook**: the spiral-top, carbon-copy book every Lagos delivery office already keeps on the counter.
+**Dropbook** is the dispatcher's **logbook**: the spiral-top book every Lagos delivery office keeps on the counter, bound in an Ankara wax-print cover.
 
 | Decision | Choice |
 | --- | --- |
-| Material | Ruled paper pages in a bottle-green cloth cover, a red margin line, ballpoint-blue ink, rubber stamps, a highlighter |
-| Composition | One page at a time; dense ledger rows under a big handwritten-feeling heading |
+| Material | Warm paper pages with faint ruled lines and a magenta margin, inside a plum cover printed like Ankara wax fabric; gold spiral; rubber stamps |
+| Composition | One page at a time; an italic serif heading, chunky tiles, dense ledger rows |
 | Structure | Ledger and receipt book: ruled lines, margin, stamped status |
-| Feeling | Tactile and handled: tapping turns the page up, like flipping a top-bound logbook |
+| Feeling | Bold, warm and proudly Nigerian; tapping turns the page up like a top-bound logbook |
 
 ## Palette
 
 | Token | Hex | Use |
 | --- | --- | --- |
-| cover | `#12372a` | Book cover, page background behind the phone |
-| paper | `#fbf8ef` | The page |
-| rule | `#c9d8ee` | Ruled lines |
-| margin | `#e5484d` | Margin line, alerts (late, short) |
-| ink | `#1b2a6b` | Text, borders |
-| pen | `#2346d1` | Money, main buttons |
-| stamp | `#1f8a4c` | Done, paid |
-| mark | `#ffe066` | Highlighter behind key labels |
+| plum | `#2b0f3a` | Cover, text, main buttons |
+| paper | `#fffaf2` | The page |
+| magenta | `#e6007e` | Problems (late, short), margin, notes |
+| teal | `#00a89a` | Money that moves, paid stamps |
+| gold | `#ffb000` | Done, highlights, spiral |
 
 ## Type
 
-- **Archivo Black**: page titles and big numbers
-- **Space Grotesk**: body
+- **Fraunces** (italic, 900): page titles and big numbers
+- **Manrope**: body
 - **Caveat**: handwritten dispatcher notes
 
 ## Motion
 
-- Tapping anything that opens a new screen flips the current page up and over the spiral, revealing the next page as it streams in.
-- Stamps (PAID) land with a short press.
+- Every tap that opens a page flips the current page up over the spiral while the next one streams in.
+- Tiles lift on hover and press in on tap; stamps (PAID · SPLIT) land with a short thump.
+
+Not borrowed from the contest site: no black-and-flame palette, no Anton, no hard offset shadows.

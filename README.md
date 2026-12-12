@@ -4,7 +4,7 @@
 
 Built for [Burn The Chat](https://www.burnthechat.com), the OpenUI buildathon, Application track.
 
-> Status: in progress (day 1 of the build). The screens currently run on hand-written OpenUI Lang and demo data; the live model and the real Paystack payout are being wired next. This README is updated as each piece lands.
+> Status: in progress. Paystack split payments at the door work end to end (test mode). The screens still run on hand-written OpenUI Lang and demo data; the live model is being wired next. This README is updated as each piece lands.
 
 ## The problem
 
@@ -26,7 +26,8 @@ The dispatcher taps; they do not type. Each tap asks the model for the next page
 | Move | Nearest free riders; tap one to hand the drop over |
 | Cash out there | Riders with a Short or OK stamp |
 | A rider | Their cash sheet: should collect, handed in, short; tap what happened |
-| Pay sellers | Payout per seller (collected minus fees); tap Pay and the money moves |
+| On the road → Collect | At the door: make a Paystack pay link, the buyer pays, Paystack splits it (seller's share to the seller, delivery fee to the company); Check payment stamps it Paid · split |
+| Cash to settle | Cash drops only: what each seller is owed; tap Settled once paid by hand |
 | Paste order (coming) | The only typing: a seller's WhatsApp message becomes a waybill card to assign |
 
 ## How OpenUI is used
@@ -62,7 +63,7 @@ node scripts/check-fixtures.mts
 ## Honest notes
 
 - **Demo data.** The company, riders, sellers and amounts are made up and labelled as demo data in the app.
-- **Payments.** Payouts will use Paystack in test mode: real API calls, no real money.
+- **Payments.** Paystack in test mode: real API calls and real split transactions, no real money. Paystack does not allow payouts from unregistered (Starter) businesses, so instead of paying sellers afterwards, the buyer pays one Paystack link at the door and Paystack splits it on the spot. First two split payments verified on 12 Dec 2026: ₦25,000 (₦23,000 to the seller, ₦2,000 delivery fee less Paystack's ₦475) and ₦18,500 (₦16,000 to the seller, ₦2,500 fee less ₦377.50).
 - **Built at the event.** Scaffolded on 11 Dec 2026 from OpenUI's `vercel-ai-sdk` example; everything in `src/desk` and `src/app/test` was written during the buildathon.
 - **AI usage.** Written with the help of an AI coding assistant.
 

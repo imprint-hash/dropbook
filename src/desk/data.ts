@@ -12,8 +12,16 @@ export type Delivery = {
   collect: number;
   status: "waiting" | "on_way" | "delivered" | "failed";
   lateMin: number;
+  // Orders pasted in the app: the buyer's phone, the item, and the server's sealed ticket.
+  phone?: string;
+  item?: string;
+  token?: string;
 };
-export type Seller = { id: string; name: string; feePerDrop: number; paidRef: string | null };
+export type Seller = {
+  id: string; name: string; feePerDrop: number; paidRef: string | null;
+  // Sellers added in the app: bank shown as "Zenith Bank ••0001", and the server's sealed ticket.
+  bank?: string; token?: string;
+};
 export type CashIn = { riderId: string; handedIn: number; note: string | null };
 
 export const riders: Rider[] = [

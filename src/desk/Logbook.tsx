@@ -16,6 +16,7 @@ export function Logbook({ mode }: { mode: Mode }) {
   const [screen, setScreen] = useState("start");
   const [flip, setFlip] = useState<{ id: number; html: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [cover, setCover] = useState<"open" | "closing" | "closed" | "opening">("open");
   const run = useRef(0);
   const pageRef = useRef<HTMLDivElement>(null);
 
@@ -66,6 +67,23 @@ export function Logbook({ mode }: { mode: Mode }) {
     open("Show today", false);
   }, [open]);
 
+  // Left alone, the book closes so nobody at the counter reads the cash figures.
+  // ?idle=10 shortens the wait (seconds) for demos; the default is two minutes.
+  useEffect(() => {
+    const secs = Number(new URLSearchParams(window.location.search).get("idle")) || 120;
+    let t = setTimeout(() => setCover((c) => (c === "open" ? "closing" : c)), secs * 1000);
+    const awake = () => {
+      clearTimeout(t);
+      t = setTimeout(() => setCover((c) => (c === "open" ? "closing" : c)), secs * 1000);
+    };
+    const events = ["pointerdown", "keydown", "input", "wheel"] as const;
+    events.forEach((e) => window.addEventListener(e, awake, { passive: true }));
+    return () => {
+      clearTimeout(t);
+      events.forEach((e) => window.removeEventListener(e, awake));
+    };
+  }, []);
+
   const today = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
   return (
@@ -113,10 +131,27 @@ export function Logbook({ mode }: { mode: Mode }) {
               onAnimationEnd={(e) => e.target === e.currentTarget && setFlip(null)}
             />
           ) : null}
+          {cover !== "open" ? (
+            <button
+              className={`d-cover d-cover-${cover}`}
+              aria-label="Open the logbook"
+              onClick={() => cover === "closed" && setCover("opening")}
+              onAnimationEnd={(e) => e.target === e.currentTarget && setCover(cover === "closing" ? "closed" : "open")}
+            >
+              <span className="d-cover-band" aria-hidden="true" />
+              <span className="d-display d-cover-title">Dropbook</span>
+              <span className="d-cover-sub">Lekki Hub · dispatch logbook</span>
+              <span className="d-hand d-cover-tap">Tap to open</span>
+            </button>
+          ) : null}
         </div>
         <div className="d-nav">
           <button className="d-btn d-btn-paper" onClick={() => open("Show today")}>Today</button>
-          <button className="d-btn" onClick={() => open("Show open drops")}>On the road</button>
+          <button className="d-btn d-btn-paper" onClick={() => open("Show open drops")}>On the road</button>
+          <button className="d-btn" onClick={() => open("New order")}>+ Order</button>
+          <button className="d-btn d-btn-paper d-btn-icon" aria-label="Close the book" title="Close the book" onClick={() => setCover("closing")}>
+            ✕
+          </button>
         </div>
       </div>
       <p className="d-label">

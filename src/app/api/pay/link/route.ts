@@ -1,10 +1,24 @@
 // Makes a Paystack pay link for one drop. The amount and the split come from the
 // server's own records, never from the browser.
 import { deliveries, sellers } from "@/desk/data";
-import { createPayLink } from "@/server/paystack";
+import { createPayLink, unseal } from "@/server/paystack";
+import type { OrderTicket } from "@/server/tickets";
 
 export async function POST(req: Request) {
-  const { delivery } = (await req.json().catch(() => ({}))) as { delivery?: string };
+  const { delivery, token } = (await req.json().catch(() => ({}))) as { delivery?: string; token?: string };
+  // An order pasted in the app carries the server's own sealed ticket.
+  const t = token ? unseal<OrderTicket>(token) : null;
+  if (t && t.kind === "order" && t.id === delivery) {
+    try {
+      const link = await createPayLink({
+        deliveryId: t.id, sellerId: t.sellerId, sellerName: t.sellerName, amountNaira: t.amount, feeNaira: t.fee,
+        buyerEmail: `${t.customer.toLowerCase().replace(/[^a-z]/g, "") || "buyer"}.buyer@example.com`, subaccount: t.subaccount,
+      });
+      return Response.json(link);
+    } catch (e) {
+      return Response.json({ error: (e as Error).message }, { status: 502 });
+    }
+  }
   const d = deliveries.find((x) => x.id === delivery);
   const s = d && sellers.find((x) => x.id === d.seller);
   if (!d || !s) return Response.json({ error: "Unknown drop" }, { status: 404 });

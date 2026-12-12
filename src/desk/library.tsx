@@ -1,6 +1,6 @@
 "use client";
 // The desk's own component library. The model picks and wires these; code formats every number.
-import { action, createLibrary, defineComponent, useIsStreaming, useTriggerAction } from "@openuidev/react-lang";
+import { action, createLibrary, defineComponent, reactive, useIsStreaming, useStateField, useTriggerAction } from "@openuidev/react-lang";
 import { z } from "zod";
 
 const naira = (n: unknown) => "₦" + Math.round(Number(n) || 0).toLocaleString("en-NG");
@@ -174,6 +174,97 @@ const CollectCard = defineComponent({
   ),
 });
 
+const Field = defineComponent({
+  name: "Field",
+  description:
+    'A box the dispatcher types or pastes into. Bind it to a $variable (last arg). kind "text" one line, "number" digits (account numbers, fees), "long" a big box for pasting a WhatsApp message.',
+  props: z.object({
+    name: z.string(),
+    label: z.string(),
+    placeholder: z.string().optional(),
+    kind: z.enum(["text", "number", "long"]).optional(),
+    value: reactive(z.string().optional()),
+  }),
+  component: function FieldView({ props }) {
+    const field = useStateField(props.name, props.value);
+    const streaming = useIsStreaming();
+    const common = {
+      id: `f-${field.name}`,
+      className: "d-input",
+      placeholder: props.placeholder ?? "",
+      value: (field.value as string | undefined) ?? "",
+      disabled: streaming,
+    };
+    return (
+      <label className="d-field">
+        <span className="d-field-label">{props.label}</span>
+        {props.kind === "long" ? (
+          <textarea {...common} rows={5} onChange={(e) => field.setValue(e.target.value)} />
+        ) : (
+          <input
+            {...common}
+            inputMode={props.kind === "number" ? "numeric" : undefined}
+            onChange={(e) => field.setValue(props.kind === "number" ? e.target.value.replace(/\D/g, "") : e.target.value)}
+          />
+        )}
+      </label>
+    );
+  },
+});
+
+const Picker = defineComponent({
+  name: "Picker",
+  description:
+    "Tap-to-pick list (a bank, a seller). options come from a Query's rows of {value, label}. Bind it to a $variable (last arg).",
+  props: z.object({
+    name: z.string(),
+    label: z.string(),
+    options: z.array(z.object({ value: z.string(), label: z.string() })),
+    value: reactive(z.string().optional()),
+  }),
+  component: function PickerView({ props }) {
+    const field = useStateField(props.name, props.value);
+    return (
+      <label className="d-field">
+        <span className="d-field-label">{props.label}</span>
+        <select className="d-input" value={(field.value as string | undefined) ?? ""} onChange={(e) => field.setValue(e.target.value)}>
+          <option value="" disabled>Tap to pick…</option>
+          {(props.options ?? []).map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+      </label>
+    );
+  },
+});
+
+const Waybill = defineComponent({
+  name: "Waybill",
+  description:
+    "The waybill read from a pasted order: buyer, phone, address, item, what the buyer pays at the door, and the seller. All values come from the read_order Mutation's data.",
+  props: z.object({
+    customer: z.string(),
+    phone: z.string(),
+    address: z.string(),
+    item: z.string(),
+    amount: z.number(),
+    seller: z.string(),
+  }),
+  component: ({ props }) => (
+    <div className="d-card d-waybill">
+      <div className="d-waybill-head">
+        <span className="d-display">Waybill</span>
+        <span className="d-tag d-mark">From {props.seller}</span>
+      </div>
+      <div className="d-sheet-line"><span>Buyer</span><b>{props.customer}</b></div>
+      <div className="d-sheet-line"><span>Phone</span><b>{props.phone}</b></div>
+      <div className="d-sheet-line"><span>Drop at</span><b>{props.address}</b></div>
+      <div className="d-sheet-line"><span>Item</span><b>{props.item}</b></div>
+      <div className="d-sheet-total"><span>Collect</span><span className="d-display d-greentext">{naira(props.amount)}</span></div>
+    </div>
+  ),
+});
+
 const Note = defineComponent({
   name: "Note",
   description:
@@ -195,7 +286,7 @@ const Screen = defineComponent({
     "The root of every answer: one phone screen. title is 1-3 words (shown in big capitals). children are the blocks top to bottom.",
   props: z.object({
     title: z.string(),
-    children: z.array(z.union([Tiles.ref, Row.ref, MoneyRow.ref, CashSheet.ref, CollectCard.ref, Note.ref, BtnBar.ref, Btn.ref])),
+    children: z.array(z.union([Tiles.ref, Row.ref, MoneyRow.ref, CashSheet.ref, CollectCard.ref, Waybill.ref, Field.ref, Picker.ref, Note.ref, BtnBar.ref, Btn.ref])),
   }),
   component: ({ props, renderNode }) => (
     <section className="d-screen">
@@ -208,5 +299,5 @@ const Screen = defineComponent({
 export const library = createLibrary({
   id: "dispatch-desk",
   root: "Screen",
-  components: [Screen, Tiles, StatTile, Row, MoneyRow, CashSheet, CollectCard, Note, BtnBar, Btn],
+  components: [Screen, Tiles, StatTile, Row, MoneyRow, CashSheet, CollectCard, Waybill, Field, Picker, Note, BtnBar, Btn],
 });

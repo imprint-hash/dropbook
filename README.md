@@ -4,7 +4,7 @@
 
 Built for [Burn The Chat](https://www.burnthechat.com), the OpenUI buildathon, Application track.
 
-> Status: in progress. Paystack split payments at the door work end to end (test mode). The screens still run on hand-written OpenUI Lang and demo data; the live model is being wired next. This README is updated as each piece lands.
+> Status: in progress. Every page is written live by the model through OpenUI Gateway (`/`); `/test` replays hand-written pages with no model. Paystack split payments at the door work end to end (test mode). The company and its drops are demo data.
 
 ## The problem
 
@@ -28,7 +28,9 @@ The dispatcher taps; they do not type. Each tap asks the model for the next page
 | A rider | Their cash sheet: should collect, handed in, short; tap what happened |
 | On the road → Collect | At the door: make a Paystack pay link, the buyer pays, Paystack splits it (seller's share to the seller, delivery fee to the company); Check payment stamps it Paid · split |
 | Cash to settle | Cash drops only: what each seller is owed; tap Settled once paid by hand |
-| Paste order (coming) | The only typing: a seller's WhatsApp message becomes a waybill card to assign |
+| + Order | Pick the seller, paste their WhatsApp message: the model reads it into a waybill, code checks every field against the text (no amount in the message = no waybill), Save gives it to the nearest free rider |
+| Sellers → + Add seller | Shop name, bank, account number: Paystack reads out the name on the account, Save opens the seller's split account |
+| ✕ (or two idle minutes) | The cover closes over the page so nobody at the counter reads the cash figures; tap to open |
 
 ## How OpenUI is used
 

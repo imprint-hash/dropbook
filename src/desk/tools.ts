@@ -1,6 +1,6 @@
 // Tools the generated screens call through Query()/Mutation().
 // Plain code owns every number: the model only wires these tools into screens.
-import { cashIn, deliveries, riders, sellers } from "./data";
+import { cashIn, deliveries, riders, sellers, type Delivery, type Seller } from "./data";
 
 const riderName = (id: string | null) => riders.find((r) => r.id === id)?.name ?? "Unassigned";
 const findRider = (key: unknown) => {
@@ -22,6 +22,22 @@ const SAVED = "dropbook.payments";
 const payments: Record<string, Payment> =
   typeof window !== "undefined" ? JSON.parse(sessionStorage.getItem(SAVED) ?? "{}") : {};
 const savePayments = () => typeof window !== "undefined" && sessionStorage.setItem(SAVED, JSON.stringify(payments));
+
+// Sellers and orders added in the app, kept for the browser tab like the pay links.
+const ADDED = "dropbook.added";
+type Added = { sellers: Seller[]; deliveries: Delivery[] };
+const added: Added = typeof window !== "undefined" ? JSON.parse(sessionStorage.getItem(ADDED) ?? '{"sellers":[],"deliveries":[]}') : { sellers: [], deliveries: [] };
+for (const s of added.sellers) if (!sellers.some((x) => x.id === s.id)) sellers.push(s);
+for (const d of added.deliveries) if (!deliveries.some((x) => x.id === d.id)) deliveries.push(d);
+const saveAdded = () => typeof window !== "undefined" && sessionStorage.setItem(ADDED, JSON.stringify(added));
+const nextDropId = () => "d" + (Math.max(0, ...deliveries.map((d) => Number(d.id.slice(1)) || 0)) + 1);
+const naira = (n: number) => "₦" + n.toLocaleString("en-NG");
+type Read = { order: { id: string; customer: string; phone: string; address: string; item: string; amount: number; sellerId: string; sellerName: string; fee: number }; token: string };
+let lastRead: Read | null = null;
+
+async function post<T>(url: string, body: unknown): Promise<T> {
+  return json<T>(await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+}
 
 async function json<T>(res: Response): Promise<T> {
   const body = await res.json();
@@ -159,7 +175,7 @@ export const tools = {
     const res = await fetch("/api/pay/link", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ delivery: args.delivery }),
+      body: JSON.stringify({ delivery: args.delivery, token: deliveries.find((d) => d.id === args.delivery)?.token }),
     });
     const link = await json<{ url: string; reference: string }>(res);
     payments[String(args.delivery)] = { url: link.url, reference: link.reference, status: "waiting", sellerShare: null, companyShare: null };
@@ -187,5 +203,69 @@ export const tools = {
       }
     }
     return { status: v.status };
+  },
+
+  // ---- Sellers ----
+  async list_sellers() {
+    return {
+      rows: sellers.map((s) => ({
+        id: s.id,
+        name: s.name,
+        sub: `${naira(s.feePerDrop)} a drop · ${s.bank ?? "Paystack test bank"}`,
+        tag: s.token ? "New" : "Ready",
+      })),
+    };
+  },
+
+  async seller_options() {
+    return { rows: sellers.map((s) => ({ value: s.id, label: s.name })) };
+  },
+
+  async bank_options() {
+    return json<{ rows: { value: string; label: string }[] }>(await fetch("/api/sellers/banks"));
+  },
+
+  // Paystack reads out the name on the account before anything is saved.
+  async check_account(args: Record<string, unknown>) {
+    return post<{ accountName: string; bankName: string; masked: string }>("/api/sellers/check", { bank: args.bank, account: args.account });
+  },
+
+  async add_seller(args: Record<string, unknown>) {
+    const r = await post<{ seller: { id: string; name: string; fee: number; bankName: string; last4: string; accountName: string }; token: string }>(
+      "/api/sellers",
+      { name: args.name, bank: args.bank, account: args.account, fee: args.fee ?? 2000 },
+    );
+    const s: Seller = { id: r.seller.id, name: r.seller.name, feePerDrop: r.seller.fee, paidRef: null, bank: `${r.seller.bankName} ••${r.seller.last4}`, token: r.token };
+    sellers.push(s);
+    added.sellers.push(s);
+    saveAdded();
+    return { id: s.id, name: s.name, accountName: r.seller.accountName };
+  },
+
+  // ---- Paste order ----
+  async read_order(args: Record<string, unknown>) {
+    const seller = sellers.find((s) => s.id === args.seller);
+    if (!seller) throw new Error("Pick the seller first.");
+    lastRead = await post<Read>("/api/orders/read", { text: args.text, seller: seller.id, sellerToken: seller.token, id: nextDropId() });
+    const o = lastRead.order;
+    return { customer: o.customer, phone: o.phone, address: o.address, item: o.item || "Parcel", amount: o.amount, seller: o.sellerName, fee: o.fee };
+  },
+
+  // Saves the waybill just read and gives it to the nearest free rider.
+  async save_order() {
+    if (!lastRead) throw new Error("Read the order first.");
+    const o = lastRead.order;
+    const rider = riders.filter((r) => r.status === "free").sort((a, b) => a.km - b.km)[0];
+    const d: Delivery = {
+      id: o.id, seller: o.sellerId, pickup: o.sellerName, drop: o.address, customer: o.customer,
+      riderId: rider?.id ?? null, collect: o.amount, status: rider ? "on_way" : "waiting", lateMin: 0,
+      phone: o.phone, item: o.item, token: lastRead.token,
+    };
+    if (rider) rider.status = "busy";
+    deliveries.push(d);
+    added.deliveries.push(d);
+    saveAdded();
+    lastRead = null;
+    return { id: d.id, rider: rider?.name ?? "nobody yet" };
   },
 };

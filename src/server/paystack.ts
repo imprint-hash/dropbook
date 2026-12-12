@@ -1,8 +1,9 @@
 // Server-only Paystack client (imported by API routes only). Test keys only: a live key is refused.
 // Split at the door: the buyer pays one link; the seller's share settles to the
 // seller's subaccount and the delivery fee stays with the delivery company.
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 const API = "https://api.paystack.co";
@@ -41,15 +42,71 @@ async function call<T>(path: string, init?: { method?: string; body?: unknown })
   return json.data;
 }
 
-// Seller subaccount codes, kept on disk so each seller is created once.
-const STORE = join(process.cwd(), ".data", "paystack.json");
+// Seller subaccount codes, kept on disk so each seller is created once. Hosted
+// servers only allow writes under the temp folder, so the cache goes there.
+const DIR = process.env.VERCEL ? join(tmpdir(), "dropbook") : join(process.cwd(), ".data");
+const STORE = join(DIR, "paystack.json");
 type Store = { subaccounts: Record<string, string> };
 function readStore(): Store {
-  return existsSync(STORE) ? (JSON.parse(readFileSync(STORE, "utf8")) as Store) : { subaccounts: {} };
+  const preset = process.env.PAYSTACK_SUBACCOUNTS ? (JSON.parse(process.env.PAYSTACK_SUBACCOUNTS) as Record<string, string>) : {};
+  const saved = existsSync(STORE) ? (JSON.parse(readFileSync(STORE, "utf8")) as Store) : { subaccounts: {} };
+  return { subaccounts: { ...preset, ...saved.subaccounts } };
 }
 function writeStore(s: Store) {
-  mkdirSync(join(process.cwd(), ".data"), { recursive: true });
-  writeFileSync(STORE, JSON.stringify(s, null, 2));
+  try {
+    mkdirSync(DIR, { recursive: true });
+    writeFileSync(STORE, JSON.stringify(s, null, 2));
+  } catch {
+    // A read-only disk only costs a fresh subaccount next time.
+  }
+}
+
+// Signed tickets: sellers and orders added in the app travel with the browser,
+// sealed by the server, so a pay link is only made from values the server checked.
+function sealKey() {
+  return createHmac("sha256", "dropbook-seal").update(process.env.DROPBOOK_SEAL_SECRET ?? secretKey()).digest();
+}
+export function seal(value: object): string {
+  const body = Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${body}.${createHmac("sha256", sealKey()).update(body).digest("base64url")}`;
+}
+export function unseal<T>(token: unknown): T | null {
+  const [body, sig] = String(token ?? "").split(".");
+  if (!body || !sig) return null;
+  const want = Buffer.from(createHmac("sha256", sealKey()).update(body).digest("base64url"));
+  const got = Buffer.from(sig);
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
+  return JSON.parse(Buffer.from(body, "base64url").toString()) as T;
+}
+
+// The banks a Lagos seller is most likely to use, with Paystack's own codes.
+const COMMON = ["057", "058", "044", "011", "033", "999992", "50515", "999991", "50211", "070", "214", "035", "232", "221", "032", "050", "076"];
+let bankCache: { value: string; label: string }[] | null = null;
+export async function banks() {
+  if (!bankCache) {
+    const all = await call<{ code: string; name: string }[]>("/bank?country=nigeria&perPage=300");
+    const byCode = new Map(all.map((b) => [b.code, b.name]));
+    bankCache = COMMON.filter((c) => byCode.has(c)).map((c) => ({ value: c, label: byCode.get(c)! }));
+  }
+  return bankCache;
+}
+export async function bankName(code: string) {
+  return (await banks()).find((b) => b.value === code)?.label ?? code;
+}
+
+// Paystack looks up the name on the account, so the money can't go to a typo.
+export async function resolveAccount(bank: string, account: string) {
+  if (!/^\d{10}$/.test(account)) throw new Error("An account number is ten digits.");
+  const d = await call<{ account_name: string }>(`/bank/resolve?account_number=${account}&bank_code=${encodeURIComponent(bank)}`);
+  return { accountName: d.account_name, bankName: await bankName(bank) };
+}
+
+export async function createSellerSubaccount(opts: { name: string; bank: string; account: string }) {
+  const d = await call<{ subaccount_code: string }>("/subaccount", {
+    method: "POST",
+    body: { business_name: `${opts.name} (Dropbook)`, percentage_charge: 0, description: "Added in Dropbook", settlement_bank: opts.bank, account_number: opts.account },
+  });
+  return d.subaccount_code;
 }
 
 // Paystack's test bank account (bank 057, account 1000000001) stands in for every demo seller.
@@ -74,8 +131,9 @@ export async function createPayLink(opts: {
   amountNaira: number;
   feeNaira: number;
   buyerEmail: string;
+  subaccount?: string;
 }) {
-  const subaccount = await sellerSubaccount(opts.sellerId, opts.sellerName);
+  const subaccount = opts.subaccount ?? (await sellerSubaccount(opts.sellerId, opts.sellerName));
   const reference = `dropbook_${opts.deliveryId}_${Date.now()}`;
   const data = await call<{ authorization_url: string; reference: string }>("/transaction/initialize", {
     method: "POST",

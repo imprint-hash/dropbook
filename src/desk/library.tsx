@@ -4,7 +4,7 @@ import { action, createLibrary, defineComponent, useIsStreaming, useTriggerActio
 import { z } from "zod";
 
 const naira = (n: unknown) => "₦" + Math.round(Number(n) || 0).toLocaleString("en-NG");
-const tones = ["flame", "paper", "blue", "green", "gold"] as const;
+const tones = ["alert", "plain", "money", "done", "mark"] as const;
 
 const Btn = defineComponent({
   name: "Btn",
@@ -33,7 +33,7 @@ const Btn = defineComponent({
 const StatTile = defineComponent({
   name: "StatTile",
   description:
-    'A big tappable number box. value must come from a Query field (never a literal number). kind "count" shows a plain number, "naira" shows money. tone colours it: "flame" for problems (late, short), "blue" for money to send out, "green" for done, "paper" neutral. action usually @ToAssistant to open the screen behind the number.',
+    'A big tappable number box. value must come from a Query field (never a literal number). kind "count" shows a plain number, "naira" shows money. tone colours it: "alert" for problems (late, short), "money" for money to send out, "done" for finished work, "mark" to highlight, "plain" neutral. action usually @ToAssistant to open the screen behind the number.',
   props: z.object({
     label: z.string(),
     value: z.number(),
@@ -45,7 +45,7 @@ const StatTile = defineComponent({
     const trigger = useTriggerAction();
     return (
       <button
-        className={`d-tile d-${props.tone ?? "paper"}`}
+        className={`d-tile d-${props.tone ?? "plain"}`}
         onClick={() => props.action && trigger(props.label, undefined, props.action)}
       >
         <span className="d-tile-label">{props.label}</span>
@@ -87,7 +87,7 @@ const Row = defineComponent({
           <div className="d-row-title">{props.title}</div>
           {props.sub ? <div className="d-row-sub">{props.sub}</div> : null}
         </div>
-        {props.tag ? <span className={`d-tag d-${props.tagTone ?? "flame"}`}>{props.tag}</span> : null}
+        {props.tag ? <span className={`d-tag d-${props.tagTone ?? "alert"}`}>{props.tag}</span> : null}
         {props.buttons?.length ? (
           <div className="d-row-btns" onClick={(e) => e.stopPropagation()}>
             {renderNode(props.buttons)}

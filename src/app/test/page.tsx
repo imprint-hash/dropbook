@@ -1,27 +1,31 @@
 "use client";
 // Day-1 test: our library + Query/Mutation + taps + streaming, with hand-written screens
-// standing in for the model (no API key needed yet).
+// standing in for the model (no API key needed yet). Each new screen flips the logbook page.
 import { Renderer } from "@openuidev/react-lang";
-import { Anton, Bricolage_Grotesque, Shantell_Sans } from "next/font/google";
+import { Archivo_Black, Caveat, Space_Grotesk } from "next/font/google";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { programs, route } from "@/desk/fixtures";
 import { library } from "@/desk/library";
 import { tools } from "@/desk/tools";
 import "@/desk/desk.css";
 
-const display = Anton({ weight: "400", subsets: ["latin"], variable: "--font-display" });
-const body = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-body" });
-const hand = Shantell_Sans({ subsets: ["latin"], variable: "--font-hand" });
+const display = Archivo_Black({ weight: "400", subsets: ["latin"], variable: "--font-display" });
+const body = Space_Grotesk({ subsets: ["latin"], variable: "--font-body" });
+const hand = Caveat({ subsets: ["latin"], variable: "--font-hand" });
 
 export default function TestPage() {
   const [text, setText] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [screen, setScreen] = useState("today");
+  const [flip, setFlip] = useState<{ id: number; html: string } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
 
   // Feed the program in small chunks to mimic a model streaming it.
-  const play = useCallback((key: string) => {
+  const play = useCallback((key: string, turnPage = true) => {
     if (timer.current) clearInterval(timer.current);
+    // Copy the page as it looks now; the copy swings up over the spiral while the next page streams in below.
+    if (turnPage && pageRef.current) setFlip({ id: Date.now(), html: pageRef.current.innerHTML });
     const full = programs[key];
     let i = 0;
     setScreen(key);
@@ -38,7 +42,7 @@ export default function TestPage() {
   }, []);
 
   useEffect(() => {
-    play("today");
+    play("today", false);
     return () => { if (timer.current) clearInterval(timer.current); };
   }, [play]);
 
@@ -46,22 +50,37 @@ export default function TestPage() {
     <main className={`desk ${display.variable} ${body.variable} ${hand.variable}`}>
       <div>
         <div className="d-phone">
-          <div className="d-stripe" />
-          <div className="d-top">
-            <span className="d-display" style={{ fontSize: 20 }}>Lekki hub</span>
-            <span className="d-hand" style={{ fontSize: 13 }}>{streaming ? "drawing…" : screen}</span>
+          <div className="d-spiral" aria-hidden="true">
+            {Array.from({ length: 12 }, (_, i) => <i key={i} />)}
           </div>
-          <Renderer
-            key={screen}
-            response={text}
-            library={library}
-            isStreaming={streaming}
-            toolProvider={tools}
-            onAction={(e) => {
-              if (e.type === "continue_conversation") play(route(String(e.humanFriendlyMessage ?? "")));
-            }}
-            onError={(errs) => errs.length && console.warn("openui", errs)}
-          />
+          <div className="d-book">
+            <div className="d-page" ref={pageRef}>
+              <div className="d-top">
+                <span className="d-display" style={{ fontSize: 15 }}>LEKKI HUB · LOGBOOK</span>
+                <span className="d-hand" style={{ fontSize: 17 }}>{streaming ? "writing…" : "Fri 11 Dec"}</span>
+              </div>
+              <Renderer
+                key={screen}
+                response={text}
+                library={library}
+                isStreaming={streaming}
+                toolProvider={tools}
+                onAction={(e) => {
+                  if (e.type === "continue_conversation") play(route(String(e.humanFriendlyMessage ?? "")));
+                }}
+                onError={(errs) => errs.length && console.warn("openui", errs)}
+              />
+            </div>
+            {flip ? (
+              <div
+                key={flip.id}
+                className="d-page d-flip"
+                aria-hidden="true"
+                dangerouslySetInnerHTML={{ __html: flip.html }}
+                onAnimationEnd={(e) => e.target === e.currentTarget && setFlip(null)}
+              />
+            ) : null}
+          </div>
           <div className="d-nav">
             <button className="d-btn d-btn-paper" onClick={() => play("today")}>Today</button>
             <button className="d-btn" onClick={() => play("payouts")}>Pay sellers</button>

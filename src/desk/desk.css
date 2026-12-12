@@ -88,3 +88,4 @@
 .d-collect-foot .d-hand { font-size: 18px; color: var(--pen); }
 .d-stamp-static { position: static; translate: none; align-self: flex-start; font-size: 24px; }
 .d-ref { font-family: var(--font-body), monospace; font-size: 11px; opacity: .6; margin-top: 6px; word-break: break-all; }
+.d-problem { padding: 12px 2px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }

@@ -1,6 +1,6 @@
 # Design direction
 
-The desk is the dispatcher's **logbook**: the spiral-top, carbon-copy book every Lagos delivery office already keeps on the counter.
+**Dropbook** is the dispatcher's **logbook**: the spiral-top, carbon-copy book every Lagos delivery office already keeps on the counter.
 
 | Decision | Choice |
 | --- | --- |

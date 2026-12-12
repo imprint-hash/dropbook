@@ -8,8 +8,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "OpenUI + Vercel AI SDK",
-  description: "Generative UI chat with the Vercel AI SDK and Agent Interface",
+  title: "Dropbook",
+  description: "The dispatcher's logbook for small delivery companies: tap through riders, cash and seller payouts, every page written by OpenUI.",
 };
 
 export default function RootLayout({

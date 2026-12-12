@@ -1,57 +1,71 @@
-# Vercel AI SDK
+# Dropbook
 
-An [OpenUI](https://openui.com) example showing how to wire a [Vercel AI SDK](https://ai-sdk.dev/) `streamText` backend to OpenUI's `<AgentInterface />`.
+**The dispatcher's logbook for small delivery companies, where every page is a screen OpenUI writes for you.**
 
-## What this demonstrates
+Built for [Burn The Chat](https://www.burnthechat.com), the OpenUI buildathon, Application track.
 
-- Using `vercelAIAdapter()` and `vercelAIMessageFormat` with OpenUI's `<AgentInterface />`
-- A Next.js route that calls `streamText` against OpenUI Cloud Completions (`openai.chat(...)`)
-- Answers composed with `@openuidev/intelligent-ui-library`, rooted at `Col`, with light/dark mode matching the chat
-- Server-side tools (`get_weather`, `get_stock_price`, `search_web`) via the AI SDK `tool()` helper, looping up to 5 steps
+> Status: in progress (day 1 of the build). The screens currently run on hand-written OpenUI Lang and demo data; the live model and the real Paystack payout are being wired next. This README is updated as each piece lands.
 
-## Getting started
+## The problem
 
-1. Install dependencies from this example directory:
+Lagos has many small delivery companies running 10 to 30 bike riders for Instagram and WhatsApp sellers. Most drops are pay-on-delivery: the rider collects cash or a transfer, and the company later pays the seller. The day is run from WhatsApp and a paper logbook, and money goes missing in the gaps:
 
-```bash
-pnpm install --ignore-workspace
-```
+- orders arrive as messy chat messages,
+- riders carry cash all day and the evening handover does not match,
+- sellers say "you never sent my money",
+- customers keep calling to ask where their package is.
 
-2. Mint an OpenUI Cloud key into `.env.local` (or set `THESYS_API_KEY` there yourself):
+## What Dropbook does
 
-```bash
-pnpm generate:apiKey
-```
+The dispatcher taps; they do not type. Each tap asks the model for the next page, and OpenUI streams it in as the old page flips up over the spiral.
 
-3. Run the dev server from this directory:
+| Tap | Page |
+| --- | --- |
+| Open the app | Today: late drops, cash still out with riders, sellers to pay, delivered |
+| Late | Late drops, worst first, with Move (Call coming) |
+| Move | Nearest free riders; tap one to hand the drop over |
+| Cash out there | Riders with a Short or OK stamp |
+| A rider | Their cash sheet: should collect, handed in, short; tap what happened |
+| Pay sellers | Payout per seller (collected minus fees); tap Pay and the money moves |
+| Paste order (coming) | The only typing: a seller's WhatsApp message becomes a waybill card to assign |
 
-```bash
-pnpm dev
-```
+## How OpenUI is used
 
-Open [http://localhost:3000](http://localhost:3000) to see the chat interface.
+- **Our own component library** ([src/desk/library.tsx](src/desk/library.tsx)): `Screen`, `Tiles`, `StatTile`, `Row`, `MoneyRow`, `CashSheet`, `Note`, `BtnBar`, `Btn`, styled as a logbook.
+- **Query and Mutation for live data** ([src/desk/tools.ts](src/desk/tools.ts)): pages read `today_summary`, `list_late`, `list_riders`, `rider_cash`, `list_payouts` and act through `reassign`, `log_shortfall`, `pay_seller`.
+- **The model never writes a number.** Every count and naira amount comes from a tool; components format them, and the `Note` component strips any digits the model writes.
+- **Streaming** renders each page while it is written.
 
-## How it works
+## Business model
 
-The library module (`src/library.ts`) re-exports `library` from `@openuidev/intelligent-ui-library` and extends its `promptOptions` and `additionalRules` with form submission and conditional field rules. The default examples are preserved.
+Dropbook is sold to delivery companies per active rider per month. The value is the cash it stops from going missing between rider, company and seller, and the seller complaints it ends.
 
-Before development, builds and verification, `pnpm generate` runs `openui generate src/library.ts --spec --out src/generated/spec.json`. `cloudInstructions()` loads that spec and passes the library and prompt options separately to `generateSystemPrompt({ cloud: true, ... })`.
+## Run it
 
-The server (`src/app/api/chat/route.ts`) uses `streamText` with Cloud Completions (`POST /v1/chat/completions`), `cloudInstructions()`, and the tools in `src/lib/tools.ts`. It returns `toUIMessageStreamResponse()` — the Vercel AI SDK's native UIMessage stream. The only required environment variable is `THESYS_API_KEY`; no `OPENAI_API_KEY` is needed.
-
-The frontend (`src/app/page.tsx`) keeps `<AgentInterface />`, `fetchLLM`, the Vercel AI adapters and styles from `@openuidev/react-ui`. It passes the new `library` as `componentLibrary` and wraps the chat in the new library's `ThemeProvider`. Both providers receive the same `useSystemThemeMode()` value, so answers follow changes to the system's light/dark preference. Threads and messages persist in browser local storage.
-
-Previously saved answers using the old components cannot render with this library. Start a new chat to generate answers using `Col`, `Title`, `Text`, `Chart` and the other current components.
-
-To add more tools, define them with `tool()` in `src/lib/tools.ts` and pass them to `streamText`.
-
-## Learn more
-
-- [OpenUI documentation](https://openui.com/docs)
-- [Vercel AI SDK docs](https://ai-sdk.dev/)
-
-## Verify
+Needs Node 22+.
 
 ```bash
-pnpm verify
+npm install
+npx @openuidev/cli@latest generate-api-key --file .env.local   # your own OpenUI key
+npm run dev
 ```
+
+Open http://localhost:3000/test for the current test page.
+
+Check that every hand-written page parses against the library:
+
+```bash
+npx openui generate src/desk/library.tsx --spec --out src/generated/desk-spec.json
+node scripts/check-fixtures.mts
+```
+
+## Honest notes
+
+- **Demo data.** The company, riders, sellers and amounts are made up and labelled as demo data in the app.
+- **Payments.** Payouts will use Paystack in test mode: real API calls, no real money.
+- **Built at the event.** Scaffolded on 11 Dec 2026 from OpenUI's `vercel-ai-sdk` example; everything in `src/desk` and `src/app/test` was written during the buildathon.
+- **AI usage.** Written with the help of an AI coding assistant.
+
+## Design
+
+See [DESIGN.md](DESIGN.md).

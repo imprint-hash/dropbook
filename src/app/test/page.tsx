@@ -56,7 +56,7 @@ export default function TestPage() {
           <div className="d-book">
             <div className="d-page" ref={pageRef}>
               <div className="d-top">
-                <span className="d-display" style={{ fontSize: 15 }}>LEKKI HUB · LOGBOOK</span>
+                <span className="d-display" style={{ fontSize: 15 }}>DROPBOOK · LEKKI HUB</span>
                 <span className="d-hand" style={{ fontSize: 17 }}>{streaming ? "writing…" : "Fri 11 Dec"}</span>
               </div>
               <Renderer

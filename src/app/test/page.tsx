@@ -22,13 +22,13 @@ export default function TestPage() {
   const pageRef = useRef<HTMLDivElement>(null);
 
   // Feed the program in small chunks to mimic a model streaming it.
-  const play = useCallback((key: string, turnPage = true) => {
+  const play = useCallback((key: string, turnPage = true, id = "d1") => {
     if (timer.current) clearInterval(timer.current);
     // Copy the page as it looks now; the copy swings up over the spiral while the next page streams in below.
     if (turnPage && pageRef.current) setFlip({ id: Date.now(), html: pageRef.current.innerHTML });
-    const full = programs[key];
+    const full = programs[key].replaceAll("{{id}}", id);
     let i = 0;
-    setScreen(key);
+    setScreen(`${key}:${id}:${Date.now()}`);
     setText("");
     setStreaming(true);
     timer.current = setInterval(() => {
@@ -66,7 +66,10 @@ export default function TestPage() {
                 isStreaming={streaming}
                 toolProvider={tools}
                 onAction={(e) => {
-                  if (e.type === "continue_conversation") play(route(String(e.humanFriendlyMessage ?? "")));
+                  if (e.type === "continue_conversation") {
+                    const r = route(String(e.humanFriendlyMessage ?? ""));
+                    play(r.key, true, r.id);
+                  }
                 }}
                 onError={(errs) => errs.length && console.warn("openui", errs)}
               />
@@ -83,7 +86,7 @@ export default function TestPage() {
           </div>
           <div className="d-nav">
             <button className="d-btn d-btn-paper" onClick={() => play("today")}>Today</button>
-            <button className="d-btn" onClick={() => play("payouts")}>Pay sellers</button>
+            <button className="d-btn" onClick={() => play("drops")}>On the road</button>
           </div>
         </div>
         <p className="d-label">Day-1 test · demo company and data · screens hand-written until the model is connected</p>

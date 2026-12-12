@@ -10,13 +10,24 @@ const findRider = (key: unknown) => {
 
 function expectedFrom(riderId: string) {
   return deliveries
-    .filter((d) => d.riderId === riderId && d.status === "delivered")
+    .filter((d) => d.riderId === riderId && d.status === "delivered" && payments[d.id]?.status !== "success")
     .reduce((sum, d) => sum + d.collect, 0);
+}
+
+// Pay-at-the-door links, per drop. Paystack splits these itself, so they never
+// become cash with a rider or a payout the company owes the seller.
+type Payment = { url: string; reference: string; status: string; sellerShare: number | null; companyShare: number | null };
+const payments: Record<string, Payment> = {};
+
+async function json<T>(res: Response): Promise<T> {
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.error ?? `Request failed (${res.status})`);
+  return body as T;
 }
 
 function payoutFor(sellerId: string) {
   const s = sellers.find((x) => x.id === sellerId)!;
-  const done = deliveries.filter((d) => d.seller === sellerId && d.status === "delivered");
+  const done = deliveries.filter((d) => d.seller === sellerId && d.status === "delivered" && payments[d.id]?.status !== "success");
   const collected = done.reduce((sum, d) => sum + d.collect, 0);
   return { collected, fees: done.length * s.feePerDrop, amount: collected - done.length * s.feePerDrop, drops: done.length };
 }
@@ -97,11 +108,78 @@ export const tools = {
     return { ok: true, rider: r.name };
   },
 
-  // Day-1 stand-in; replaced by a real Paystack test transfer on the server.
-  async pay_seller(args: Record<string, unknown>) {
+  // Cash drops only: the dispatcher records that the seller was paid by hand.
+  // No payment reference is invented; the stamp says "Settled".
+  async settle_seller(args: Record<string, unknown>) {
     const s = sellers.find((x) => x.id === args.seller);
     if (!s) throw new Error("Unknown seller");
-    s.paidRef = "TRF_" + Math.random().toString(36).slice(2, 8).toUpperCase();
-    return { ref: s.paidRef };
+    s.paidRef = "settled by hand";
+    return { ok: true };
+  },
+
+  async list_drops() {
+    return {
+      rows: deliveries
+        .filter((d) => d.status !== "delivered")
+        .map((d) => ({
+          id: d.id,
+          title: `${d.customer} · ${d.drop}`,
+          seller: sellers.find((s) => s.id === d.seller)?.name ?? "",
+          rider: riderName(d.riderId),
+          collect: d.collect,
+          paid: payments[d.id]?.status === "success",
+        })),
+    };
+  },
+
+  // Everything the Collect page shows for one drop. Amounts come from our records and Paystack.
+  async drop_payment(args: Record<string, unknown>) {
+    const d = deliveries.find((x) => x.id === args.delivery);
+    if (!d) throw new Error("Unknown drop");
+    const s = sellers.find((x) => x.id === d.seller)!;
+    const p = payments[d.id];
+    return {
+      customer: d.customer,
+      seller: s.name,
+      amount: d.collect,
+      fee: s.feePerDrop,
+      sellerShare: p?.sellerShare ?? d.collect - s.feePerDrop,
+      status: p?.status === "success" ? "paid" : p ? "waiting" : "none",
+      url: p?.url ?? "",
+      reference: p?.reference ?? "",
+    };
+  },
+
+  // Real Paystack test-mode pay link with the split built in (server route holds the key).
+  async collect_link(args: Record<string, unknown>) {
+    const res = await fetch("/api/pay/link", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ delivery: args.delivery }),
+    });
+    const link = await json<{ url: string; reference: string }>(res);
+    payments[String(args.delivery)] = { url: link.url, reference: link.reference, status: "waiting", sellerShare: null, companyShare: null };
+    return link;
+  },
+
+  // Asks Paystack whether the buyer has paid; on success the drop is done and needs no cash.
+  async check_payment(args: Record<string, unknown>) {
+    const id = String(args.delivery);
+    const p = payments[id];
+    if (!p) throw new Error("Make a pay link first");
+    const v = await json<{ status: string; sellerShare: number | null; companyShare: number | null }>(
+      await fetch(`/api/pay/verify?reference=${encodeURIComponent(p.reference)}`),
+    );
+    p.status = v.status;
+    if (v.status === "success") {
+      p.sellerShare = v.sellerShare;
+      p.companyShare = v.companyShare;
+      const d = deliveries.find((x) => x.id === id);
+      if (d) {
+        d.status = "delivered";
+        d.lateMin = 0;
+      }
+    }
+    return { status: v.status };
   },
 };

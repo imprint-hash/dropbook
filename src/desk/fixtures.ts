@@ -8,12 +8,25 @@ tiles = Tiles([lateT, cashT, payT, doneT])
 lateT = StatTile("Late", sum.late, "count", "alert", @ToAssistant("Show late deliveries"))
 cashT = StatTile("Cash out there", sum.cashOut, "naira", "plain", @ToAssistant("Show riders cash"))
 payT = StatTile("Sellers to pay", sum.sellersToPay, "count", "money", @ToAssistant("Show seller payouts"))
-doneT = StatTile("Delivered", sum.delivered, "count", "done")
+doneT = StatTile("On the road", sum.toDeliver, "count", "done", @ToAssistant("Show open drops"))
 note = Note("Tunde's cash looks short. Tap cash out there.")`,
 
   late: `root = Screen("Late", [list])
 late = Query("list_late", {}, { rows: [] })
-list = @Each(late.rows, "d", Row(d.title, d.rider + " · " + d.lateMin + " min late", "Late", "alert", [Btn("Move", @ToAssistant("Reassign delivery " + d.id), "ink")]))`,
+list = @Each(late.rows, "d", Row(d.title, d.rider + " · " + d.lateMin + " min late", "Late", "alert", [Btn("Collect", @ToAssistant("Collect drop " + d.id), "paper"), Btn("Move", @ToAssistant("Reassign delivery " + d.id), "ink")]))`,
+
+  drops: `root = Screen("On the road", [note, list])
+note = Note("Tap Collect at the door. The buyer pays, Paystack splits it.")
+ds = Query("list_drops", {}, { rows: [] })
+list = @Each(ds.rows, "d", Row(d.title, d.seller + " · " + d.rider, d.paid ? "Paid" : null, "done", d.paid ? [] : [Btn("Collect", @ToAssistant("Collect drop " + d.id), "ink")]))`,
+
+  collect: `root = Screen("Collect", [card, btns, note])
+pay = Query("drop_payment", { delivery: "{{id}}" }, { customer: "", seller: "", amount: 0, fee: 0, sellerShare: 0, status: "none", url: "", reference: "" })
+card = CollectCard(pay.customer, pay.amount, pay.sellerShare, pay.fee, pay.seller, pay.status, pay.reference)
+make = Mutation("collect_link", { delivery: "{{id}}" })
+check = Mutation("check_payment", { delivery: "{{id}}" })
+btns = BtnBar(pay.status == "none" ? [Btn("Make pay link", Action([@Run(make), @Run(pay)]), "ink")] : pay.status == "waiting" ? [Btn("Open pay link", @OpenUrl(pay.url), "paper"), Btn("Check payment", Action([@Run(check), @Run(pay)]), "ink")] : [Btn("Back to drops", @ToAssistant("Show open drops"), "paper")])
+note = Note(pay.status == "paid" ? "Seller's share is already on its way. No cash to chase." : "Show the buyer the pay link on your phone.")`,
 
   reassign: `root = Screen("Who takes it?", [note, list])
 note = Note("Nearest free rider first.")
@@ -33,20 +46,23 @@ logT = Mutation("log_shortfall", { rider: "Tunde", reason: "Buyer paid by transf
 logF = Mutation("log_shortfall", { rider: "Tunde", reason: "Take from tomorrow" })
 why = BtnBar([Btn("Buyer transferred", @Run(logT), "paper"), Btn("From tomorrow", @Run(logF), "ink")])`,
 
-  payouts: `root = Screen("Pay sellers", [note, list])
-note = Note("Tap once, the money moves.")
+  payouts: `root = Screen("Cash to settle", [note, list])
+note = Note("Only cash drops land here. Link payments split by themselves.")
 p = Query("list_payouts", {}, { rows: [] })
-pay = Mutation("pay_seller", { seller: $seller })
-list = @Each(p.rows, "s", MoneyRow(s.name, s.amount, s.drops + " drops, fees taken", [Btn("Pay", Action([@Set($seller, s.id), @Run(pay), @Run(p)]), "ink")], s.paidRef))`,
+settle = Mutation("settle_seller", { seller: $seller })
+list = @Each(p.rows, "s", MoneyRow(s.name, s.amount, s.drops + " cash drops, fees taken", [Btn("Settled", Action([@Set($seller, s.id), @Run(settle), @Run(p)]), "ink")], s.paidRef))`,
 };
 
 // Stand-in for the model during the day-1 test: which screen a tap asks for.
-export function route(message: string): string {
+export function route(message: string): { key: string; id?: string } {
   const m = message.toLowerCase();
-  if (m.includes("reassign")) return "reassign";
-  if (m.includes("late")) return "late";
-  if (m.includes("cash sheet")) return "cash";
-  if (m.includes("cash")) return "riders";
-  if (m.includes("payout") || m.includes("pay")) return "payouts";
-  return "today";
+  const id = m.match(/\bd\d+\b/)?.[0];
+  if (m.includes("collect")) return { key: "collect", id: id ?? "d1" };
+  if (m.includes("open drops")) return { key: "drops" };
+  if (m.includes("reassign")) return { key: "reassign" };
+  if (m.includes("late")) return { key: "late" };
+  if (m.includes("cash sheet")) return { key: "cash" };
+  if (m.includes("cash")) return { key: "riders" };
+  if (m.includes("payout") || m.includes("pay")) return { key: "payouts" };
+  return { key: "today" };
 }

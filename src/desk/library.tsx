@@ -15,7 +15,7 @@ const Btn = defineComponent({
     action: action(),
     style: z.enum(["ink", "paper"]).optional(),
   }),
-  component: ({ props }) => {
+  component: function BtnView({ props }) {
     const trigger = useTriggerAction();
     const streaming = useIsStreaming();
     return (
@@ -41,7 +41,7 @@ const StatTile = defineComponent({
     tone: z.enum(tones).optional(),
     action: action().optional(),
   }),
-  component: ({ props }) => {
+  component: function StatTileView({ props }) {
     const trigger = useTriggerAction();
     return (
       <button
@@ -76,7 +76,7 @@ const Row = defineComponent({
     buttons: z.array(Btn.ref).optional(),
     action: action().optional(),
   }),
-  component: ({ props, renderNode }) => {
+  component: function RowView({ props, renderNode }) {
     const trigger = useTriggerAction();
     return (
       <div
@@ -112,11 +112,11 @@ const MoneyRow = defineComponent({
     <div className="d-row d-money-row">
       <div className="d-row-text">
         <div className="d-row-title">{props.title}</div>
-        <div className="d-row-sub">{props.paidRef ? `ref ${props.paidRef}` : props.sub ?? ""}</div>
+        <div className="d-row-sub">{props.paidRef ? props.paidRef : props.sub ?? ""}</div>
       </div>
       <span className="d-amount">{naira(props.amount)}</span>
       {props.paidRef ? (
-        <span className="d-stamp">Paid</span>
+        <span className="d-stamp">Settled</span>
       ) : props.buttons?.length ? (
         <div className="d-row-btns">{renderNode(props.buttons)}</div>
       ) : null}
@@ -136,6 +136,39 @@ const CashSheet = defineComponent({
       <div className="d-sheet-total">
         <span className="d-display">{props.short > 0 ? "Short" : "All good"}</span>
         <span className={`d-display ${props.short > 0 ? "d-red" : "d-greentext"}`}>{naira(props.short)}</span>
+      </div>
+    </div>
+  ),
+});
+
+const CollectCard = defineComponent({
+  name: "CollectCard",
+  description:
+    'Pay-at-the-door card for one drop: what the buyer pays and how Paystack splits it (seller share, delivery fee). All values come from the drop_payment Query. status is "none" (no link yet), "waiting" (link made, buyer has not paid) or "paid".',
+  props: z.object({
+    customer: z.string(),
+    amount: z.number(),
+    sellerShare: z.number(),
+    fee: z.number(),
+    seller: z.string(),
+    status: z.enum(["none", "waiting", "paid"]),
+    reference: z.string().optional(),
+  }),
+  component: ({ props }) => (
+    <div className="d-card d-collect">
+      <div className="d-collect-head">
+        <span>{props.customer} pays</span>
+        <span className="d-display d-collect-amount">{naira(props.amount)}</span>
+      </div>
+      <div className="d-sheet-line"><span>To {props.seller}</span><b>{naira(props.sellerShare)}</b></div>
+      <div className="d-sheet-line"><span>Delivery fee</span><b>{naira(props.fee)}</b></div>
+      <div className="d-collect-foot">
+        {props.status === "paid" ? (
+          <span className="d-stamp d-stamp-static">Paid · split</span>
+        ) : (
+          <span className="d-hand">{props.status === "waiting" ? "Waiting for the buyer to pay…" : "No pay link yet"}</span>
+        )}
+        {props.reference ? <span className="d-ref">{props.reference}</span> : null}
       </div>
     </div>
   ),
@@ -162,7 +195,7 @@ const Screen = defineComponent({
     "The root of every answer: one phone screen. title is 1-3 words (shown in big capitals). children are the blocks top to bottom.",
   props: z.object({
     title: z.string(),
-    children: z.array(z.union([Tiles.ref, Row.ref, MoneyRow.ref, CashSheet.ref, Note.ref, BtnBar.ref, Btn.ref])),
+    children: z.array(z.union([Tiles.ref, Row.ref, MoneyRow.ref, CashSheet.ref, CollectCard.ref, Note.ref, BtnBar.ref, Btn.ref])),
   }),
   component: ({ props, renderNode }) => (
     <section className="d-screen">
@@ -175,5 +208,5 @@ const Screen = defineComponent({
 export const library = createLibrary({
   id: "dispatch-desk",
   root: "Screen",
-  components: [Screen, Tiles, StatTile, Row, MoneyRow, CashSheet, Note, BtnBar, Btn],
+  components: [Screen, Tiles, StatTile, Row, MoneyRow, CashSheet, CollectCard, Note, BtnBar, Btn],
 });

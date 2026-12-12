@@ -17,7 +17,11 @@ function expectedFrom(riderId: string) {
 // Pay-at-the-door links, per drop. Paystack splits these itself, so they never
 // become cash with a rider or a payout the company owes the seller.
 type Payment = { url: string; reference: string; status: string; sellerShare: number | null; companyShare: number | null };
-const payments: Record<string, Payment> = {};
+// Kept for the browser tab, so a reload doesn't lose a link the buyer is paying.
+const SAVED = "dropbook.payments";
+const payments: Record<string, Payment> =
+  typeof window !== "undefined" ? JSON.parse(sessionStorage.getItem(SAVED) ?? "{}") : {};
+const savePayments = () => typeof window !== "undefined" && sessionStorage.setItem(SAVED, JSON.stringify(payments));
 
 async function json<T>(res: Response): Promise<T> {
   const body = await res.json();
@@ -159,6 +163,7 @@ export const tools = {
     });
     const link = await json<{ url: string; reference: string }>(res);
     payments[String(args.delivery)] = { url: link.url, reference: link.reference, status: "waiting", sellerShare: null, companyShare: null };
+    savePayments();
     return link;
   },
 
@@ -171,6 +176,7 @@ export const tools = {
       await fetch(`/api/pay/verify?reference=${encodeURIComponent(p.reference)}`),
     );
     p.status = v.status;
+    savePayments();
     if (v.status === "success") {
       p.sellerShare = v.sellerShare;
       p.companyShare = v.companyShare;

@@ -66,6 +66,12 @@ export default function TestPage() {
                 isStreaming={streaming}
                 toolProvider={tools}
                 onAction={(e) => {
+                  // @OpenUrl comes to the host; only https links open, in a new tab.
+                  if (e.type === "open_url") {
+                    const url = String(e.params?.url ?? "");
+                    if (url.startsWith("https://")) window.open(url, "_blank", "noopener");
+                    return;
+                  }
                   if (e.type === "continue_conversation") {
                     const r = route(String(e.humanFriendlyMessage ?? ""));
                     play(r.key, true, r.id);

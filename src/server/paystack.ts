@@ -19,12 +19,23 @@ function secretKey(): string {
 }
 
 async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
-  const res = await fetch(API + path, {
-    method: init?.method ?? "GET",
-    headers: { Authorization: `Bearer ${secretKey()}`, "Content-Type": "application/json" },
-    body: init?.body ? JSON.stringify(init.body) : undefined,
-    cache: "no-store",
-  });
+  const send = () =>
+    fetch(API + path, {
+      method: init?.method ?? "GET",
+      headers: { Authorization: `Bearer ${secretKey()}`, "Content-Type": "application/json" },
+      body: init?.body ? JSON.stringify(init.body) : undefined,
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+  // One retry when the connection drops; Paystack's own refusals are not retried.
+  let res: Response;
+  try {
+    res = await send();
+  } catch {
+    res = await send().catch(() => {
+      throw new Error("Couldn't reach Paystack. Check the connection and try again.");
+    });
+  }
   const json = (await res.json()) as { status: boolean; message: string; data: T };
   if (!json.status) throw new Error(`Paystack: ${json.message}`);
   return json.data;

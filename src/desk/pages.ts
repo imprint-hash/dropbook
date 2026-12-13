@@ -60,7 +60,7 @@ function fetchPage(request: string, onChunk?: (soFar: string) => void): Promise<
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ request }),
     });
-    if (!res.ok || !res.body) throw new Error(`The page couldn't be written (${res.status}).`);
+    if (!res.ok || !res.body) throw new Error(res.status === 503 ? "busy" : `The page couldn't be written (${res.status}).`);
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let acc = "";
@@ -70,6 +70,7 @@ function fetchPage(request: string, onChunk?: (soFar: string) => void): Promise<
       acc += decoder.decode(value, { stream: true });
       onChunk?.(acc);
     }
+    if (!acc.trim()) throw new Error("busy");
     remember(request, acc);
     return acc;
   })();
@@ -79,9 +80,9 @@ function fetchPage(request: string, onChunk?: (soFar: string) => void): Promise<
   return job;
 }
 
-/** Quietly write the pages the dispatcher is likely to tap next, two at a time. */
+/** Quietly write (or fetch already-written) pages the dispatcher is likely to tap next. */
 export async function preload(requests: string[]) {
-  const todo = requests.filter((r) => !rememberedPage(r) && !pending.has(keyOf(r))).slice(0, 5);
+  const todo = requests.filter((r) => !rememberedPage(r) && !pending.has(keyOf(r))).slice(0, 3);
   const next = async (): Promise<void> => {
     const r = todo.shift();
     if (!r) return;

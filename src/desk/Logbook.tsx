@@ -18,6 +18,7 @@ export function Logbook({ mode }: { mode: Mode }) {
   const [flip, setFlip] = useState<{ id: number; html: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [cover, setCover] = useState<"open" | "closing" | "closed" | "opening">("open");
+  const [saved, setSaved] = useState(false);
   const run = useRef(0);
   const pageRef = useRef<HTMLDivElement>(null);
 
@@ -29,6 +30,7 @@ export function Logbook({ mode }: { mode: Mode }) {
       setScreen(`${request}:${Date.now()}`);
       setText("");
       setProblem(null);
+      setSaved(false);
       setStreaming(true);
       try {
         if (mode === "replay") {
@@ -57,7 +59,15 @@ export function Logbook({ mode }: { mode: Mode }) {
           if (run.current === id) void preload(linksIn(program));
         }
       } catch (e) {
-        if (run.current === id) setProblem((e as Error).message);
+        if (run.current !== id) return;
+        // The model couldn't write it (out of free quota, or down): open the hand-written
+        // version of this page instead of a blank one, and say so under the book.
+        const r = route(request);
+        const fallback = programs[r.key]?.replaceAll("{{id}}", r.id ?? "d1");
+        if (fallback) {
+          setText(fallback);
+          setSaved(true);
+        } else setProblem((e as Error).message);
       } finally {
         if (run.current === id) setStreaming(false);
       }
@@ -178,7 +188,12 @@ export function Logbook({ mode }: { mode: Mode }) {
         </div>
       </div>
       <p className="d-label">
-        {mode === "live" ? "Live · pages written by the model through OpenUI Gateway" : "Replay · hand-written pages, no model"} · demo company and data
+        {mode === "replay"
+          ? "Replay · hand-written pages, no model"
+          : saved
+            ? "The page writer is busy, so this is our hand-written page"
+            : "Live · pages written by the model through OpenUI Gateway"}{" "}
+        · demo company and data
       </p>
     </div>
   );

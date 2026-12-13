@@ -73,6 +73,7 @@ npm run dev
 
 ## Honest notes
 
+- **When the model can't write.** Pages use a free model with a daily limit. A layout the model has written is shared by every visitor for six hours (numbers still load fresh), and if the model is out of quota or down, the page opens its hand-written version and says so under the book, so nobody gets a blank page.
 - **Demo data.** The company, riders, sellers and amounts are made up and labelled as demo data in the app.
 - **Payments.** Paystack in test mode: real API calls and real split transactions, no real money. Paystack does not allow payouts from unregistered (Starter) businesses, so the buyer pays one Paystack link at the door (bank transfer first, card as backup) and Paystack splits it on the spot. First two split payments verified on 12 Dec 2026: ₦25,000 (₦23,000 to the seller, ₦2,000 delivery fee less Paystack's ₦475) and ₦18,500 (₦16,000 to the seller, ₦2,500 fee less ₦377.50).
 - **Built at the event.** Scaffolded on 11 Dec 2026 from OpenUI's `vercel-ai-sdk` example; everything in `src/desk` and `src/app/test` was written during the buildathon.

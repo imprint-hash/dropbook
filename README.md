@@ -12,6 +12,11 @@ Built for [Burn The Chat](https://www.burnthechat.com), the OpenUI buildathon, A
 | --- | --- | --- | --- |
 | ![Today: late, waiting to land, paid and split, on the road](docs/1-today.png) | ![A pasted WhatsApp message read into a waybill](docs/2-waybill.png) | ![Collect: Not landed, don't hand over](docs/3-not-landed.png) | ![Sellers, each with their own Paystack split account](docs/4-sellers.png) |
 
+
+### Morning book: the pages you open every day, ready before you are
+
+Tap **📌 Pin** on any page (Late, On the road, a seller's payouts…). Pinned pages wait in the **Morning book**, which is where Dropbook opens next time. A pin keeps the page's OpenUI program (its layout and `Query()` wiring), never its numbers, so each pinned page re-runs against today's data the moment the book opens. No model call, no waiting, and nothing stale. Pins live in the browser (localStorage, up to 6) and are covered by `test/pins.test.mts`.
+
 ## The problem
 
 Lagos has many small delivery companies running 10 to 30 bike riders for Instagram and WhatsApp sellers. Most drops are pay-on-delivery, and the buyer pays by bank transfer at the door. That is where it goes wrong:

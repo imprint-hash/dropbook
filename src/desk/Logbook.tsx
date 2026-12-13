@@ -2,11 +2,14 @@
 // The Dropbook logbook. Every tap asks for the next page; the old page flips up over the
 // spiral while the new one streams in. "live" asks the model through /api/page;
 // "replay" plays the hand-written pages in fixtures.ts (no model, labelled as replay).
+// The Morning book shows the pages the dispatcher pinned: each one's program runs again
+// against the data when the book opens, so the numbers are fresh and no model is asked.
 import { Renderer } from "@openuidev/react-lang";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { programs, route } from "./fixtures";
 import { library } from "./library";
-import { linksIn, preload, rememberedPage, writePage } from "./pages";
+import { isGoodPage, linksIn, preload, rememberedPage, writePage } from "./pages";
+import { addPin, isPinned, loadPins, MAX_PINS, pinnedLabel, readsLiveData, removePin, savePins, type Pin } from "./pins";
 import { tools } from "./tools";
 
 type Mode = "live" | "replay";
@@ -19,6 +22,10 @@ export function Logbook({ mode }: { mode: Mode }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [cover, setCover] = useState<"open" | "closing" | "closed" | "opening">("open");
   const [saved, setSaved] = useState(false);
+  const [view, setView] = useState<"page" | "morning">("page");
+  const [request, setRequest] = useState("Show today");
+  const [pins, setPins] = useState<Pin[]>([]);
+  const [morningAt, setMorningAt] = useState(0);
   const run = useRef(0);
   const pageRef = useRef<HTMLDivElement>(null);
 
@@ -28,6 +35,8 @@ export function Logbook({ mode }: { mode: Mode }) {
       // Copy the page as it looks now; the copy swings up while the next page streams in below.
       if (turnPage && pageRef.current) setFlip({ id: Date.now(), html: pageRef.current.innerHTML });
       setScreen(`${request}:${Date.now()}`);
+      setView("page");
+      setRequest(request);
       setText("");
       setProblem(null);
       setSaved(false);
@@ -75,6 +84,46 @@ export function Logbook({ mode }: { mode: Mode }) {
     [mode],
   );
 
+  const openMorning = useCallback((turnPage = true) => {
+    if (turnPage && pageRef.current) setFlip({ id: Date.now(), html: pageRef.current.innerHTML });
+    run.current++;
+    setStreaming(false);
+    setProblem(null);
+    setPins(loadPins());
+    setMorningAt(Date.now());
+    setView("morning");
+  }, []);
+
+  const onAction = useCallback(
+    (e: { type: string; params?: Record<string, unknown>; humanFriendlyMessage?: string }) => {
+      // @OpenUrl comes to the host; only https links open, in a new tab.
+      if (e.type === "open_url") {
+        const url = String(e.params?.url ?? "");
+        if (!url.startsWith("https://")) return;
+        // Phones often block a new tab here; then open it in this tab.
+        // Paystack sends the buyer back to this drop when they've paid.
+        const tab = window.open(url, "_blank", "noopener");
+        if (!tab) window.location.assign(url);
+        return;
+      }
+      if (e.type === "continue_conversation") open(String(e.humanFriendlyMessage ?? "Show today"));
+    },
+    [open],
+  );
+
+  const togglePin = () => {
+    // Start from what's saved, so pinning on a page reached another way never drops older pins.
+    const saved = loadPins();
+    const next = isPinned(saved, request) ? removePin(saved, request) : addPin(saved, request, text);
+    setPins(next);
+    savePins(next);
+  };
+  const unpin = (pin: Pin) => {
+    const next = removePin(loadPins(), pin.request);
+    setPins(next);
+    savePins(next);
+  };
+
   useEffect(() => {
     // Back from Paystack (?paid=d3): ask Paystack at once, then open that drop's page.
     const params = new URLSearchParams(window.location.search);
@@ -88,8 +137,10 @@ export function Logbook({ mode }: { mode: Mode }) {
       tools.check_payment({ delivery: back }).catch(() => undefined).finally(() => open(`Collect drop ${back}`, false));
       return;
     }
-    open("Show today", false);
-  }, [open]);
+    // A book with pinned pages opens on them: the dispatcher's morning, ready at once.
+    if (loadPins().length) openMorning(false);
+    else open("Show today", false);
+  }, [open, openMorning]);
 
   // Left alone, the book closes so nobody at the counter reads the cash figures.
   // ?idle=10 shortens the wait (seconds) for demos; the default is two minutes.
@@ -120,27 +171,61 @@ export function Logbook({ mode }: { mode: Mode }) {
           <div className="d-page" ref={pageRef}>
             <div className="d-top">
               <span className="d-display" style={{ fontSize: 15 }}>DROPBOOK · LEKKI HUB</span>
-              <span className="d-hand" style={{ fontSize: 17 }}>{streaming ? "writing…" : today}</span>
+              <span className="d-top-right">
+                {view === "page" && !streaming && !problem && readsLiveData(text) && isGoodPage(text) ? (
+                  <button
+                    className={`d-pin ${isPinned(pins, request) ? "on" : ""}`}
+                    onClick={togglePin}
+                    aria-pressed={isPinned(pins, request)}
+                    title={isPinned(pins, request) ? "Take this page out of the Morning book" : "Pin this page to the Morning book"}
+                  >
+                    {isPinned(pins, request) ? "Pinned ✓" : "📌 Pin"}
+                  </button>
+                ) : null}
+                <span className="d-hand" style={{ fontSize: 17 }}>{streaming ? "writing…" : view === "morning" ? "good morning" : today}</span>
+              </span>
             </div>
+            {view === "morning" ? (
+              <div className="d-morning">
+                <div className="d-morning-head">
+                  <span className="d-display d-morning-title">Morning book</span>
+                  <span className="d-morning-sub">Your pinned pages with today&apos;s numbers. Nothing is rewritten, so they open at once.</span>
+                </div>
+                {pins.length === 0 ? (
+                  <div className="d-card d-morning-empty">
+                    <p className="d-note">Nothing pinned yet.</p>
+                    <p>Open any page, like Late or On the road, and tap <b>📌 Pin</b>. It waits here every morning with fresh numbers.</p>
+                    <div className="d-btnbar">
+                      <button className="d-btn" onClick={() => {
+                        const starter = addPin(addPin([], "Show today", programs.today), "Show late deliveries", programs.late);
+                        setPins(starter);
+                        savePins(starter);
+                      }}>Pin Today + Late</button>
+                    </div>
+                  </div>
+                ) : (
+                  pins.map((pin) => (
+                    <section className="d-pinned" key={pin.key + morningAt} aria-label={pin.title}>
+                      <div className="d-pinned-head">
+                        <button className="d-pinned-title" onClick={() => open(pin.request)}>{pin.title} →</button>
+                        <span className="d-hand d-pinned-when">{pinnedLabel(pin)}</span>
+                        <button className="d-pinned-x" aria-label={`Unpin ${pin.title}`} title="Unpin" onClick={() => unpin(pin)}>✕</button>
+                      </div>
+                      <Renderer response={pin.program} library={library} isStreaming={false} toolProvider={tools} onAction={onAction} />
+                    </section>
+                  ))
+                )}
+                {pins.length > 0 && pins.length < MAX_PINS ? <p className="d-note d-morning-tip">Pin more pages with 📌 (up to {MAX_PINS}).</p> : null}
+              </div>
+            ) : (
+            <>
             <Renderer
               key={screen}
               response={text}
               library={library}
               isStreaming={streaming}
               toolProvider={tools}
-              onAction={(e) => {
-                // @OpenUrl comes to the host; only https links open, in a new tab.
-                if (e.type === "open_url") {
-                  const url = String(e.params?.url ?? "");
-                  if (!url.startsWith("https://")) return;
-                  // Phones often block a new tab here; then open it in this tab.
-                  // Paystack sends the buyer back to this drop when they've paid.
-                  const tab = window.open(url, "_blank", "noopener");
-                  if (!tab) window.location.assign(url);
-                  return;
-                }
-                if (e.type === "continue_conversation") open(String(e.humanFriendlyMessage ?? "Show today"));
-              }}
+              onAction={onAction}
               onError={(errs) => errs.length && console.warn("openui", errs)}
             />
             {streaming && text.length < 40 ? (
@@ -154,6 +239,8 @@ export function Logbook({ mode }: { mode: Mode }) {
                 <button className="d-btn" onClick={() => open("Show today")}>Try again</button>
               </div>
             ) : null}
+            </>
+            )}
           </div>
           {flip ? (
             <div
@@ -179,8 +266,9 @@ export function Logbook({ mode }: { mode: Mode }) {
           ) : null}
         </div>
         <div className="d-nav">
+          <button className={`d-btn d-btn-paper ${view === "morning" ? "d-btn-on" : ""}`} onClick={() => openMorning()}>☀ Morning</button>
           <button className="d-btn d-btn-paper" onClick={() => open("Show today")}>Today</button>
-          <button className="d-btn d-btn-paper" onClick={() => open("Show open drops")}>On the road</button>
+          <button className="d-btn d-btn-paper" onClick={() => open("Show open drops")}>On road</button>
           <button className="d-btn" onClick={() => open("New order")}>+ Order</button>
           <button className="d-btn d-btn-paper d-btn-icon" aria-label="Close the book" title="Close the book" onClick={() => setCover("closing")}>
             ✕
@@ -188,7 +276,9 @@ export function Logbook({ mode }: { mode: Mode }) {
         </div>
       </div>
       <p className="d-label">
-        {mode === "replay"
+        {view === "morning"
+          ? "Morning book · pinned pages re-run on today's data, no model call"
+          : mode === "replay"
           ? "Replay · hand-written pages, no model"
           : saved
             ? "The page writer is busy, so this is our hand-written page"

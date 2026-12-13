@@ -129,3 +129,12 @@ select.d-input { appearance: none; background-image: linear-gradient(45deg, tran
 @keyframes d-bob { 50% { translate: 0 -4px; } }
 @media (prefers-reduced-motion: reduce) { .d-flip, .d-cover-closing, .d-cover-opening { animation-duration: .01s; } }
 .d-stamp-stop { color: var(--magenta); border-color: var(--magenta); font-size: 17px; }
+
+/* while the model writes a page: pencil lines instead of a blank sheet */
+.d-writing { display: flex; flex-direction: column; gap: 14px; padding: 10px 2px; }
+.d-writing i { display: block; height: 14px; border-radius: 8px; background: linear-gradient(90deg, rgb(230 0 126 / .10), rgb(255 176 0 / .35), rgb(230 0 126 / .10)); background-size: 200% 100%; animation: d-shimmer 1.2s linear infinite; }
+.d-writing i:nth-child(1) { width: 46%; height: 30px; }
+.d-writing i:nth-child(2) { width: 92%; height: 90px; }
+.d-writing i:nth-child(3) { width: 80%; }
+.d-writing i:nth-child(4) { width: 64%; }
+@keyframes d-shimmer { to { background-position: -200% 0; } }

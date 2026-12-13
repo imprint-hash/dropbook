@@ -6,6 +6,7 @@ import { Renderer } from "@openuidev/react-lang";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { programs, route } from "./fixtures";
 import { library } from "./library";
+import { linksIn, preload, rememberedPage, writePage } from "./pages";
 import { tools } from "./tools";
 
 type Mode = "live" | "replay";
@@ -38,21 +39,22 @@ export function Logbook({ mode }: { mode: Mode }) {
             await new Promise((res) => setTimeout(res, 30));
           }
         } else {
-          const res = await fetch("/api/page", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ request }),
-          });
-          if (!res.ok || !res.body) throw new Error(`The page couldn't be written (${res.status}).`);
-          const reader = res.body.getReader();
-          const decoder = new TextDecoder();
-          let acc = "";
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done || run.current !== id) break;
-            acc += decoder.decode(value, { stream: true });
-            setText(acc);
+          // A page written before opens at once (its numbers still load fresh);
+          // otherwise the model writes it now and it streams in.
+          const known = rememberedPage(request);
+          let program: string;
+          if (known) {
+            for (let i = 1; i <= 4 && run.current === id; i++) {
+              setText(known.slice(0, Math.ceil((known.length * i) / 4)));
+              await new Promise((res) => setTimeout(res, 40));
+            }
+            program = known;
+          } else {
+            program = await writePage(request, (soFar) => run.current === id && setText(soFar));
+            if (run.current === id) setText(program);
           }
+          // While the dispatcher reads this page, write the ones it links to.
+          if (run.current === id) void preload(linksIn(program));
         }
       } catch (e) {
         if (run.current === id) setProblem((e as Error).message);
@@ -131,6 +133,11 @@ export function Logbook({ mode }: { mode: Mode }) {
               }}
               onError={(errs) => errs.length && console.warn("openui", errs)}
             />
+            {streaming && text.length < 40 ? (
+              <div className="d-writing" aria-label="Writing the page">
+                <i /><i /><i /><i />
+              </div>
+            ) : null}
             {problem ? (
               <div className="d-problem">
                 <p className="d-note">{problem}</p>

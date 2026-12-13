@@ -64,6 +64,18 @@ export function Logbook({ mode }: { mode: Mode }) {
   );
 
   useEffect(() => {
+    // Back from Paystack (?paid=d3): ask Paystack at once, then open that drop's page.
+    const params = new URLSearchParams(window.location.search);
+    const back = params.get("paid");
+    if (back && /^d\d{1,4}$/.test(back)) {
+      params.delete("paid");
+      params.delete("trxref");
+      params.delete("reference");
+      const rest = params.toString();
+      window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : ""));
+      tools.check_payment({ delivery: back }).catch(() => undefined).finally(() => open(`Collect drop ${back}`, false));
+      return;
+    }
     open("Show today", false);
   }, [open]);
 
@@ -108,7 +120,11 @@ export function Logbook({ mode }: { mode: Mode }) {
                 // @OpenUrl comes to the host; only https links open, in a new tab.
                 if (e.type === "open_url") {
                   const url = String(e.params?.url ?? "");
-                  if (url.startsWith("https://")) window.open(url, "_blank", "noopener");
+                  if (!url.startsWith("https://")) return;
+                  // Phones often block a new tab here; then open it in this tab.
+                  // Paystack sends the buyer back to this drop when they've paid.
+                  const tab = window.open(url, "_blank", "noopener");
+                  if (!tab) window.location.assign(url);
                   return;
                 }
                 if (e.type === "continue_conversation") open(String(e.humanFriendlyMessage ?? "Show today"));

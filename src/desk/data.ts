@@ -1,5 +1,6 @@
 // Demo data for a made-up Lagos delivery company. Labelled as demo data in the UI.
 // All money is in naira (whole numbers). Code computes every total; the model never writes amounts.
+// Buyers pay by bank transfer at the door; riders don't carry the money or pay sellers.
 
 export type Rider = { id: string; name: string; area: string; status: "free" | "busy"; km: number };
 export type Delivery = {
@@ -22,7 +23,6 @@ export type Seller = {
   // Sellers added in the app: bank shown as "Zenith Bank ••0001", and the server's sealed ticket.
   bank?: string; token?: string;
 };
-export type CashIn = { riderId: string; handedIn: number; note: string | null };
 
 export const riders: Rider[] = [
   { id: "r1", name: "Tunde", area: "Lekki Phase 1", status: "busy", km: 0 },
@@ -47,7 +47,3 @@ export const deliveries: Delivery[] = [
   { id: "d6", seller: "s2", pickup: "Glow by Ife, Yaba", drop: "Ikeja GRA", customer: "Bisi", riderId: "r3", collect: 30000, status: "delivered", lateMin: 0 },
 ];
 
-export const cashIn: CashIn[] = [
-  { riderId: "r1", handedIn: 35000, note: null },
-  { riderId: "r3", handedIn: 30000, note: null },
-];

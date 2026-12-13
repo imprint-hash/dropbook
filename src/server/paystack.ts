@@ -132,6 +132,7 @@ export async function createPayLink(opts: {
   feeNaira: number;
   buyerEmail: string;
   subaccount?: string;
+  returnTo?: string;
 }) {
   const subaccount = opts.subaccount ?? (await sellerSubaccount(opts.sellerId, opts.sellerName));
   const reference = `dropbook_${opts.deliveryId}_${Date.now()}`;
@@ -144,6 +145,10 @@ export async function createPayLink(opts: {
       subaccount,
       transaction_charge: Math.round(opts.feeNaira * 100), // the delivery fee stays with the company
       bearer: "account", // the company pays Paystack's fee, the seller gets their full share
+      // The buyer pays by bank transfer to a one-time account Paystack confirms itself,
+      // so a fake "transfer successful" screenshot can't release the parcel. Card stays as a backup.
+      channels: ["bank_transfer", "card"],
+      ...(opts.returnTo ? { callback_url: opts.returnTo } : {}),
       metadata: { dropbook_delivery: opts.deliveryId, demo: true },
     },
   });

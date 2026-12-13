@@ -1,6 +1,6 @@
 // Tools the generated screens call through Query()/Mutation().
 // Plain code owns every number: the model only wires these tools into screens.
-import { cashIn, deliveries, riders, sellers, type Delivery, type Seller } from "./data";
+import { deliveries, riders, sellers, type Delivery, type Seller } from "./data";
 
 const riderName = (id: string | null) => riders.find((r) => r.id === id)?.name ?? "Unassigned";
 const findRider = (key: unknown) => {
@@ -8,15 +8,10 @@ const findRider = (key: unknown) => {
   return riders.find((r) => r.id === k || r.name.toLowerCase() === k);
 };
 
-function expectedFrom(riderId: string) {
-  return deliveries
-    .filter((d) => d.riderId === riderId && d.status === "delivered" && payments[d.id]?.status !== "success")
-    .reduce((sum, d) => sum + d.collect, 0);
-}
-
-// Pay-at-the-door links, per drop. Paystack splits these itself, so they never
-// become cash with a rider or a payout the company owes the seller.
-type Payment = { url: string; reference: string; status: string; sellerShare: number | null; companyShare: number | null };
+// Pay-at-the-door links, per drop. The buyer transfers to a one-time account Paystack
+// confirms itself, and Paystack splits it: seller's share to the seller, fee to the company.
+// checked is set once someone has asked Paystack and the money had not landed yet.
+type Payment = { url: string; reference: string; status: string; sellerShare: number | null; companyShare: number | null; checked?: boolean };
 // Kept for the browser tab, so a reload doesn't lose a link the buyer is paying.
 const SAVED = "dropbook.payments";
 const payments: Record<string, Payment> =
@@ -45,26 +40,17 @@ async function json<T>(res: Response): Promise<T> {
   return body as T;
 }
 
-function payoutFor(sellerId: string) {
-  const s = sellers.find((x) => x.id === sellerId)!;
-  const done = deliveries.filter((d) => d.seller === sellerId && d.status === "delivered" && payments[d.id]?.status !== "success");
-  const collected = done.reduce((sum, d) => sum + d.collect, 0);
-  return { collected, fees: done.length * s.feePerDrop, amount: collected - done.length * s.feePerDrop, drops: done.length };
-}
-
 export const tools = {
   async today_summary() {
     const open = deliveries.filter((d) => d.status !== "delivered");
+    const paid = Object.values(payments).filter((p) => p.status === "success");
     return {
-      toDeliver: open.length,
       late: open.filter((d) => d.lateMin > 0).length,
-      delivered: deliveries.filter((d) => d.status === "delivered").length,
-      total: deliveries.length,
-      cashOut: riders.reduce((sum, r) => {
-        const handed = cashIn.find((c) => c.riderId === r.id)?.handedIn ?? 0;
-        return sum + Math.max(0, expectedFrom(r.id) - handed);
-      }, 0),
-      sellersToPay: sellers.filter((s) => !s.paidRef && payoutFor(s.id).amount > 0).length,
+      onRoad: open.length,
+      waiting: Object.values(payments).filter((p) => p.status !== "success").length,
+      paidCount: paid.length,
+      paidTotal: deliveries.filter((d) => payments[d.id]?.status === "success").reduce((sum, d) => sum + d.collect, 0),
+      feesEarned: paid.reduce((sum, p) => sum + (p.companyShare ?? 0), 0),
     };
   },
 
@@ -87,35 +73,8 @@ export const tools = {
     return {
       rows: riders
         .filter((r) => !status || r.status === status)
-        .map((r) => {
-          const expected = expectedFrom(r.id);
-          const handed = cashIn.find((c) => c.riderId === r.id)?.handedIn ?? 0;
-          return { id: r.id, name: r.name, area: r.area, status: r.status, km: r.km, short: Math.max(0, expected - handed) };
-        }),
+        .map((r) => ({ id: r.id, name: r.name, area: r.area, status: r.status, km: r.km })),
     };
-  },
-
-  async rider_cash(args: Record<string, unknown>) {
-    const r = findRider(args.rider);
-    if (!r) throw new Error(`No rider called ${String(args.rider)}`);
-    const expected = expectedFrom(r.id);
-    const entry = cashIn.find((c) => c.riderId === r.id);
-    const handedIn = entry?.handedIn ?? 0;
-    return { id: r.id, name: r.name, expected, handedIn, short: Math.max(0, expected - handedIn), note: entry?.note ?? "" };
-  },
-
-  async list_payouts() {
-    return {
-      rows: sellers.map((s) => ({ id: s.id, name: s.name, ...payoutFor(s.id), paidRef: s.paidRef ?? "" })),
-    };
-  },
-
-  async log_shortfall(args: Record<string, unknown>) {
-    const r = findRider(args.rider);
-    if (!r) throw new Error("Unknown rider");
-    const entry = cashIn.find((c) => c.riderId === r.id);
-    if (entry) entry.note = String(args.reason ?? "");
-    return { ok: true };
   },
 
   async reassign(args: Record<string, unknown>) {
@@ -128,15 +87,6 @@ export const tools = {
     return { ok: true, rider: r.name };
   },
 
-  // Cash drops only: the dispatcher records that the seller was paid by hand.
-  // No payment reference is invented; the stamp says "Settled".
-  async settle_seller(args: Record<string, unknown>) {
-    const s = sellers.find((x) => x.id === args.seller);
-    if (!s) throw new Error("Unknown seller");
-    s.paidRef = "settled by hand";
-    return { ok: true };
-  },
-
   async list_drops() {
     return {
       rows: deliveries
@@ -147,7 +97,7 @@ export const tools = {
           seller: sellers.find((s) => s.id === d.seller)?.name ?? "",
           rider: riderName(d.riderId),
           collect: d.collect,
-          paid: payments[d.id]?.status === "success",
+          pay: payments[d.id]?.status === "success" ? "paid" : payments[d.id] ? "waiting" : "none",
         })),
     };
   },
@@ -164,7 +114,7 @@ export const tools = {
       amount: d.collect,
       fee: s.feePerDrop,
       sellerShare: p?.sellerShare ?? d.collect - s.feePerDrop,
-      status: p?.status === "success" ? "paid" : p ? "waiting" : "none",
+      status: p?.status === "success" ? "paid" : p?.checked ? "notyet" : p ? "waiting" : "none",
       url: p?.url ?? "",
       reference: p?.reference ?? "",
     };
@@ -183,7 +133,8 @@ export const tools = {
     return link;
   },
 
-  // Asks Paystack whether the buyer has paid; on success the drop is done and needs no cash.
+  // Asks Paystack whether the transfer really landed. A screenshot or SMS alert proves nothing;
+  // only this check turns the drop to paid.
   async check_payment(args: Record<string, unknown>) {
     const id = String(args.delivery);
     const p = payments[id];
@@ -192,6 +143,7 @@ export const tools = {
       await fetch(`/api/pay/verify?reference=${encodeURIComponent(p.reference)}`),
     );
     p.status = v.status;
+    p.checked = v.status !== "success";
     savePayments();
     if (v.status === "success") {
       p.sellerShare = v.sellerShare;

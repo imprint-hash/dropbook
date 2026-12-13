@@ -44,5 +44,9 @@ export async function POST(req: Request) {
   if (missing.length) {
     return Response.json({ error: `The message doesn't say the ${missing.join(", ")}. Ask the seller and paste again.` }, { status: 422 });
   }
-  return Response.json({ order, token: seal(order) });
+  try {
+    return Response.json({ order, token: seal(order) });
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 500 });
+  }
 }

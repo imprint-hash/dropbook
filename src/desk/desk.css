@@ -1,8 +1,9 @@
+@media (max-width: 420px) { .desk { padding: 14px 8px; } .d-page { padding-left: 26px; } }
 .desk {
   --plum: #2b0f3a; --plum-2: #1c0927; --paper: #fffaf2; --paper-edge: #f1e6d6; --rule: #f3e1ea;
   --magenta: #e6007e; --teal: #00a89a; --gold: #ffb000; --ink: #2b0f3a; --muted: #7a6483;
   --spring: cubic-bezier(.34, 1.4, .64, 1);
-  min-height: 100svh; padding: 26px 12px; display: grid; place-items: center; color: var(--ink);
+  min-height: 100svh; padding: 26px 12px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: center; color: var(--ink);
   font-family: var(--font-body), system-ui, sans-serif;
   background-color: var(--plum);
   background-image:
@@ -12,11 +13,13 @@
     repeating-linear-gradient(-45deg, rgb(255 176 0 / .12) 0 10px, transparent 10px 20px);
   background-size: 56px 56px, 56px 56px, auto, auto;
 }
+.desk *, .desk *::before, .desk *::after { box-sizing: border-box; }
 .d-display { font-family: var(--font-display), Georgia, serif; font-weight: 900; line-height: 1; }
 .d-hand, .d-note { font-family: var(--font-hand), cursive; }
 
 /* the logbook: wax-print cover, gold spiral, stacked pages */
-.d-phone { position: relative; width: min(390px, 100%); background: var(--plum-2); border-radius: 26px; padding: 30px 10px 12px; box-shadow: 0 30px 60px -24px rgb(0 0 0 / .8), 0 0 0 3px rgb(255 176 0 / .35); overflow: hidden; }
+.d-wrap { width: min(390px, 100%); }
+.d-phone { position: relative; width: 100%; background: var(--plum-2); border-radius: 26px; padding: 30px 10px 12px; box-shadow: 0 30px 60px -24px rgb(0 0 0 / .8), 0 0 0 3px rgb(255 176 0 / .35); overflow: hidden; }
 .d-phone::before { content: ""; position: absolute; inset: 0 0 auto; height: 12px; background: repeating-linear-gradient(90deg, var(--magenta) 0 14px, var(--gold) 14px 28px, var(--teal) 28px 42px, var(--plum) 42px 56px); }
 .d-spiral { position: absolute; top: 12px; left: 28px; right: 28px; height: 28px; display: flex; justify-content: space-between; z-index: 5; pointer-events: none; }
 .d-spiral i { width: 8px; height: 28px; border-radius: 6px; background: linear-gradient(90deg, #a06a00, #ffd56b 45%, #8a5a00); box-shadow: 0 2px 0 rgb(0 0 0 / .35); }
@@ -84,13 +87,14 @@
 
 .d-collect-head { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 2px 8px; font-weight: 800; }
 .d-collect-amount { font-size: 32px; color: var(--teal); font-style: italic; }
-.d-collect-foot { position: relative; min-height: 44px; display: flex; flex-direction: column; justify-content: center; padding: 8px 2px 0; }
+.d-collect-foot { position: relative; min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 14px 2px 0; }
 .d-collect-foot .d-hand { font-size: 19px; color: var(--magenta); }
 .d-stamp-static { position: static; translate: none; align-self: flex-start; font-size: 22px; }
 .d-ref { font-family: var(--font-body), monospace; font-size: 11px; color: var(--muted); margin-top: 6px; word-break: break-all; }
 .d-problem { padding: 12px 2px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 
-.d-nav { display: flex; gap: 8px; margin-top: 12px; }
+.d-nav { display: flex; gap: 6px; margin-top: 12px; }
+.d-nav .d-btn { padding: 9px 8px; white-space: nowrap; font-size: 12.5px; }
 .d-nav .d-btn { flex: 1; }
 .d-nav .d-btn-paper { background: var(--paper); }
 .d-label { text-align: center; font-family: var(--font-hand), cursive; color: #f6d9ea; font-size: 15px; margin-top: 14px; }
@@ -128,7 +132,7 @@ select.d-input { appearance: none; background-image: linear-gradient(45deg, tran
 @keyframes d-close { from { transform: perspective(1400px) rotateX(-178deg); } to { transform: perspective(1400px) rotateX(0); } }
 @keyframes d-bob { 50% { translate: 0 -4px; } }
 @media (prefers-reduced-motion: reduce) { .d-flip, .d-cover-closing, .d-cover-opening { animation-duration: .01s; } }
-.d-stamp-stop { color: var(--magenta); border-color: var(--magenta); font-size: 17px; }
+.d-stamp-stop { color: var(--magenta); border-color: var(--magenta); font-size: 16px; rotate: -4deg; max-width: 100%; }
 
 /* while the model writes a page: pencil lines instead of a blank sheet */
 .d-writing { display: flex; flex-direction: column; gap: 14px; padding: 10px 2px; }

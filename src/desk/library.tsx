@@ -229,7 +229,11 @@ const Note = defineComponent({
   description:
     "A short handwritten dispatcher note (one sentence) pointing at what to tap next. Never put numbers or amounts in it.",
   props: z.object({ text: z.string() }),
-  component: ({ props }) => <p className="d-note">{props.text.replace(/[₦\d][\d,.]*/g, "").replace(/\s{2,}/g, " ")}</p>,
+  // The model may pass an empty value (e.g. an error that isn't there yet): show nothing then.
+  component: ({ props }) => {
+    const text = String(props.text ?? "").replace(/[₦\d][\d,.]*/g, "").replace(/\s{2,}/g, " ").trim();
+    return text ? <p className="d-note">{text}</p> : null;
+  },
 });
 
 const BtnBar = defineComponent({

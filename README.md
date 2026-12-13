@@ -1,10 +1,16 @@
 # Dropbook
 
-**The dispatcher's logbook for small delivery companies, where every page is a screen OpenUI writes for you.**
+**A delivery company's logbook that writes itself: tap through the day, paste WhatsApp orders, and never hand over a parcel on a fake transfer alert.**
+
+[![CI](https://github.com/imprint-hash/dropbook/actions/workflows/ci.yml/badge.svg)](https://github.com/imprint-hash/dropbook/actions/workflows/ci.yml)
+
+**Try it: [dropbook-tau.vercel.app](https://dropbook-tau.vercel.app)** (made for a phone). Every page is written live by a model through OpenUI Gateway. Payments are real Paystack test-mode transactions; the company and its drops are demo data.
 
 Built for [Burn The Chat](https://www.burnthechat.com), the OpenUI buildathon, Application track.
 
-> Status: in progress. Every page is written live by the model through OpenUI Gateway (`/`); `/test` replays hand-written pages with no model. Live at https://dropbook-tau.vercel.app. Paystack split payments at the door work end to end (test mode). The company and its drops are demo data.
+| Today | Paste a WhatsApp order | At the door | Sellers |
+| --- | --- | --- | --- |
+| ![Today: late, waiting to land, paid and split, on the road](docs/1-today.png) | ![A pasted WhatsApp message read into a waybill](docs/2-waybill.png) | ![Collect: Not landed, don't hand over](docs/3-not-landed.png) | ![Sellers, each with their own Paystack split account](docs/4-sellers.png) |
 
 ## The problem
 
@@ -40,24 +46,30 @@ The dispatcher taps; they do not type. Each tap asks the model for the next page
 
 Dropbook is sold to delivery companies per active rider per month. The value is the parcels it stops leaving on fake transfer alerts, the time nobody spends matching transfers in a bank app, and the delivery fees it collects automatically instead of chasing sellers for them.
 
+## Tests
+
+`npm test` runs 25 tests on Node's built-in runner, and [CI](.github/workflows/ci.yml) runs them with the type check, lint and a production build on every push. They pin down the rules that matter:
+
+- a drop is only **paid** when Paystack confirms the transfer landed; until then the page says **Not landed · don't hand over** ([test/payment.test.mts](test/payment.test.mts));
+- a seller or order ticket edited in the browser is rejected, so a pay link is only made from values the server checked ([test/seal.test.mts](test/seal.test.mts));
+- a WhatsApp order whose message never states an amount is refused, not guessed, and a name or address the message doesn't contain is dropped ([test/order-check.test.mts](test/order-check.test.mts));
+- every hand-written page parses against the component library, and one Collect layout is shared safely across drops ([test/fixtures.test.mts](test/fixtures.test.mts), [test/page-links.test.mts](test/page-links.test.mts)).
+
 ## Run it
 
-Needs Node 22+.
+Needs Node 22+ and your own keys (never commit them).
 
 ```bash
 npm install
-npx @openuidev/cli@latest generate-api-key --file .env.local   # your own OpenUI key
+npx @openuidev/cli@latest generate-api-key --file .env.local   # OpenUI Gateway key
+echo "PAYSTACK_SECRET_KEY=sk_test_..." >> .env.local           # a Paystack TEST key; live keys are refused
 npm run dev
 ```
 
-Open http://localhost:3000/test for the current test page.
-
-Check that every hand-written page parses against the library:
-
-```bash
-npx openui generate src/desk/library.tsx --spec --out src/generated/desk-spec.json
-node scripts/check-fixtures.mts
-```
+- http://localhost:3000 is the live app: every page written by the model.
+- http://localhost:3000/test replays the hand-written pages with no model call.
+- `?idle=10` closes the cover after 10 idle seconds instead of two minutes.
+- `npm test` runs the tests.
 
 ## Honest notes
 

@@ -35,8 +35,8 @@ async function post<T>(url: string, body: unknown): Promise<T> {
 }
 
 async function json<T>(res: Response): Promise<T> {
-  const body = await res.json();
-  if (!res.ok) throw new Error(body?.error ?? `Request failed (${res.status})`);
+  const body = await res.json().catch(() => null);
+  if (!res.ok || body === null) throw new Error(body?.error ?? "Something went wrong on our side. Try again in a moment.");
   return body as T;
 }
 

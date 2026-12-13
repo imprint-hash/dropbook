@@ -101,7 +101,7 @@ export function Logbook({ mode }: { mode: Mode }) {
   const today = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
   return (
-    <div>
+    <div className="d-wrap">
       <div className="d-phone">
         <div className="d-spiral" aria-hidden="true">
           {Array.from({ length: 12 }, (_, i) => <i key={i} />)}

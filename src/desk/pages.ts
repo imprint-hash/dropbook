@@ -4,16 +4,15 @@
 // page still comes from its Query when it opens, so a remembered page is never stale.
 import { createParser } from "@openuidev/react-lang";
 import { library } from "./library";
+import { fromTemplate, keyOf, toTemplate } from "./page-links";
+
+export { linksIn } from "./page-links";
 
 const SAVED = "dropbook.pages.v1";
 const parser = createParser(library.toJSONSchema(), "Screen");
 const cache: Record<string, string> =
   typeof window !== "undefined" ? JSON.parse(sessionStorage.getItem(SAVED) ?? "{}") : {};
 const pending = new Map<string, Promise<string>>();
-
-// "Collect drop d7" and "Collect drop d3" share one layout: the drop id is swapped in.
-const DROP = /\bd\d{1,4}\b/;
-const keyOf = (request: string) => request.trim().toLowerCase().replace(/\s+/g, " ").replace(DROP, "{drop}");
 
 /** A finished program that parses cleanly against our library. */
 export function isGoodPage(program: string) {
@@ -23,10 +22,8 @@ export function isGoodPage(program: string) {
 
 function remember(request: string, program: string) {
   if (!isGoodPage(program)) return;
-  const id = request.match(DROP)?.[0];
-  // Store with the id as a placeholder, only when the id appears as a plain string literal.
-  const stored = id ? program.replaceAll(`"${id}"`, '"{drop}"') : program;
-  if (id && stored.includes(id)) return;
+  const stored = toTemplate(request, program);
+  if (stored === null) return;
   cache[keyOf(request)] = stored;
   try {
     sessionStorage.setItem(SAVED, JSON.stringify(cache));
@@ -39,8 +36,7 @@ function remember(request: string, program: string) {
 export function rememberedPage(request: string): string | null {
   const stored = cache[keyOf(request)];
   if (!stored) return null;
-  const id = request.match(DROP)?.[0];
-  return id ? stored.replaceAll('"{drop}"', `"${id}"`) : stored;
+  return fromTemplate(request, stored);
 }
 
 /** Ask the model for a page. onChunk sees the program grow while it streams. */
@@ -81,15 +77,6 @@ function fetchPage(request: string, onChunk?: (soFar: string) => void): Promise<
   const clear = () => pending.get(key) === job && pending.delete(key);
   job.then(clear, clear);
   return job;
-}
-
-/** The pages a program opens with a fixed request, e.g. @ToAssistant("Show sellers"). */
-// A per-drop link such as @ToAssistant("Collect drop " + d.id) is preloaded once as
-// "Collect drop d1": the layout is shared by every drop.
-export function linksIn(program: string): string[] {
-  const fixed = [...program.matchAll(/@ToAssistant\("([^"\\]{3,80})"\)/g)].map((m) => m[1]);
-  const perDrop = [...program.matchAll(/@ToAssistant\("([^"\\]{3,60}) " \+ \w+\.id\)/g)].map((m) => `${m[1]} d1`);
-  return [...new Set([...perDrop, ...fixed])];
 }
 
 /** Quietly write the pages the dispatcher is likely to tap next, two at a time. */

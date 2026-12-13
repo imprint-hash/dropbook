@@ -3,17 +3,13 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText } from "ai";
 import { sellers } from "@/desk/data";
+import { checkOrder } from "@/server/order-check";
 import { seal, unseal } from "@/server/paystack";
 import type { OrderTicket, SellerTicket } from "@/server/tickets";
 
 const gateway = createOpenAI({ baseURL: "https://api.thesys.dev/v1", apiKey: process.env.THESYS_API_KEY });
 const MODEL = process.env.DROPBOOK_MODEL ?? "google/gemini-3.6-flash-free";
 
-const digits = (s: string) => s.replace(/\D/g, "");
-// Every amount written in the text: "25,000", "N18500", "18.5k".
-function amountsIn(text: string) {
-  return [...text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k\b)?/gi)].map((m) => Math.round(Number(m[1].replace(/,/g, "")) * (m[2] ? 1000 : 1)));
-}
 
 export async function POST(req: Request) {
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -43,22 +39,8 @@ export async function POST(req: Request) {
   }
 
   // Keep only what the message really says.
-  const lower = text.toLowerCase();
-  const pick = (v: unknown) => String(v ?? "").trim().slice(0, 120);
-  const customer = pick(raw.customer);
-  const address = pick(raw.address);
-  const item = pick(raw.item);
-  const phone = pick(raw.phone);
-  const amount = Math.round(Number(raw.amount) || 0);
-  const order: OrderTicket = {
-    kind: "order", id, ...seller,
-    customer: customer && lower.includes(customer.toLowerCase().split(" ")[0]) ? customer : "",
-    phone: phone && digits(text).includes(digits(phone).slice(-10)) ? phone : "",
-    address: address && lower.includes(address.toLowerCase().split(/[ ,]/)[0]) ? address : "",
-    item: item && lower.includes(item.toLowerCase().split(" ")[0]) ? item : "",
-    amount: amount > 0 && amountsIn(text).includes(amount) ? amount : 0,
-  };
-  const missing = (["customer", "phone", "address", "amount"] as const).filter((k) => !order[k]);
+  const { order: read, missing } = checkOrder(raw, text);
+  const order: OrderTicket = { kind: "order", id, ...seller, ...read };
   if (missing.length) {
     return Response.json({ error: `The message doesn't say the ${missing.join(", ")}. Ask the seller and paste again.` }, { status: 422 });
   }

@@ -12,7 +12,9 @@
     "preverify": "npm run generate",
     "verify": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --import ./test/register.mjs --test \"test/*.test.mts\"",
+    "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.41",

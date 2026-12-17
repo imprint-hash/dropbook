@@ -24,6 +24,11 @@ type Added = { sellers: Seller[]; deliveries: Delivery[] };
 const added: Added = typeof window !== "undefined" ? JSON.parse(sessionStorage.getItem(ADDED) ?? '{"sellers":[],"deliveries":[]}') : { sellers: [], deliveries: [] };
 for (const s of added.sellers) if (!sellers.some((x) => x.id === s.id)) sellers.push(s);
 for (const d of added.deliveries) if (!deliveries.some((x) => x.id === d.id)) deliveries.push(d);
+// A drop Paystack already confirmed stays delivered after a reload.
+for (const [id, p] of Object.entries(payments)) {
+  const d = p.status === "success" ? deliveries.find((x) => x.id === id) : undefined;
+  if (d) { d.status = "delivered"; d.lateMin = 0; }
+}
 const saveAdded = () => typeof window !== "undefined" && sessionStorage.setItem(ADDED, JSON.stringify(added));
 const nextDropId = () => "d" + (Math.max(0, ...deliveries.map((d) => Number(d.id.slice(1)) || 0)) + 1);
 const naira = (n: number) => "₦" + n.toLocaleString("en-NG");

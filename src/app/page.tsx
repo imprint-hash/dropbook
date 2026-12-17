@@ -1,4 +1,4 @@
-// Dropbook, live: every page is written by the model through OpenUI Gateway.
+// Dropbook, live: every page is written by AI in OpenUI Lang (OpenUI Gateway first, Nebius as backup).
 import { Logbook } from "@/desk/Logbook";
 import { fontVars } from "@/desk/fonts";
 import "@/desk/desk.css";

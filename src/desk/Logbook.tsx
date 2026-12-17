@@ -282,7 +282,7 @@ export function Logbook({ mode }: { mode: Mode }) {
           ? "Replay · hand-written pages, no model"
           : saved
             ? "The page writer is busy, so this is our hand-written page"
-            : "Live · pages written by the model through OpenUI Gateway"}{" "}
+            : "Live · pages written by AI in OpenUI Lang"}{" "}
         · demo company and data
       </p>
     </div>

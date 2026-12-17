@@ -1,5 +1,6 @@
-// Writes one Dropbook page: the tap's request goes to the model through OpenUI Gateway,
-// and the page streams back as OpenUI Lang. The full prompt (not cloud mode) is used so
+// Writes one Dropbook page: the tap's request goes to the model through OpenUI Gateway
+// (or, when its free model is out of quota, to a backup model on Nebius), and the page
+// streams back as OpenUI Lang. The full prompt (not cloud mode) is used so
 // the model is taught Query, Mutation and our tools.
 import { createOpenAI } from "@ai-sdk/openai";
 import { createParser, generateSystemPrompt, type LibrarySpec } from "@openuidev/lang-core";
@@ -11,6 +12,11 @@ import { promptOptions } from "@/desk/prompt-options";
 
 const gateway = createOpenAI({ baseURL: "https://api.thesys.dev/v1", apiKey: process.env.THESYS_API_KEY });
 const MODEL = process.env.DROPBOOK_MODEL ?? "google/gemini-3.6-flash-free";
+// Backup writer, used only while the Gateway's free model is refusing. Off unless a key is set.
+const nebius = process.env.NEBIUS_API_KEY
+  ? createOpenAI({ baseURL: process.env.NEBIUS_BASE_URL ?? "https://api.tokenfactory.nebius.com/v1/", apiKey: process.env.NEBIUS_API_KEY })
+  : null;
+const BACKUP = process.env.NEBIUS_MODEL ?? "zai-org/GLM-5.3";
 
 let system: string | null = null;
 function systemPrompt() {
@@ -57,30 +63,39 @@ export async function POST(req: Request) {
     if (program) return new Response(program, { headers: { ...headers, "X-Dropbook-Page": "remembered" } });
   }
 
-  if (Date.now() < busyUntil) return Response.json({ error: "busy" }, { status: 503 });
-
-  // Read the model's first words before answering, so a refusal (quota, outage) becomes a
-  // clear 503 the page can act on, instead of an empty 200.
-  const parts = streamText({ model: gateway.chat(MODEL), system: systemPrompt(), prompt: ask }).fullStream[Symbol.asyncIterator]();
-  let first = "";
-  try {
-    for (;;) {
-      const { done, value } = await parts.next();
-      if (done) break;
-      if (value.type === "error") throw value.error;
-      if (value.type === "text-delta" && value.text) {
-        first = value.text;
-        break;
-      }
+  // Try the Gateway (unless it refused a moment ago), then the backup. A refusal from one
+  // writer becomes a clear 503 only when no writer is left.
+  const writers = [
+    ...(Date.now() < busyUntil ? [] : [{ name: MODEL, model: gateway.chat(MODEL), primary: true }]),
+    ...(nebius ? [{ name: BACKUP, model: nebius.chat(BACKUP), primary: false }] : []),
+  ];
+  let why = "busy";
+  for (const w of writers) {
+    try {
+      const { parts, first } = await firstWords(w.model, ask);
+      return stream(ask, key, parts, first, { ...headers, "X-Dropbook-Model": w.name });
+    } catch (e) {
+      console.error(`page writer (${w.name}):`, (e as Error)?.message ?? e);
+      why = quietly(e);
+      if (w.primary && why === "busy") busyUntil = Date.now() + 60_000;
     }
-  } catch (e) {
-    console.error("page writer:", (e as Error)?.message ?? e);
-    const why = quietly(e);
-    if (why === "busy") busyUntil = Date.now() + 60_000;
-    return Response.json({ error: why }, { status: 503 });
   }
-  if (!first) return Response.json({ error: "failed" }, { status: 503 });
+  return Response.json({ error: why }, { status: 503 });
+}
 
+// Read the model's first words before answering, so a refusal (quota, outage) is caught
+// here instead of reaching the page as an empty 200.
+async function firstWords(model: Parameters<typeof streamText>[0]["model"], ask: string) {
+  const parts = streamText({ model, system: systemPrompt(), prompt: ask, maxRetries: 0 }).fullStream[Symbol.asyncIterator]();
+  for (;;) {
+    const { done, value } = await parts.next();
+    if (done) throw new Error("empty answer");
+    if (value.type === "error") throw value.error;
+    if (value.type === "text-delta" && value.text) return { parts, first: value.text };
+  }
+}
+
+function stream(ask: string, key: string, parts: AsyncIterator<{ type: string; text?: string; error?: unknown }>, first: string, headers: Record<string, string>) {
   const enc = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(ctrl) {
@@ -92,8 +107,8 @@ export async function POST(req: Request) {
           if (done) break;
           if (value.type === "error") throw value.error;
           if (value.type === "text-delta") {
-            all += value.text;
-            ctrl.enqueue(enc.encode(value.text));
+            all += value.text ?? "";
+            ctrl.enqueue(enc.encode(value.text ?? ""));
           }
         }
         const stored = isGoodPage(all) ? toTemplate(ask, all) : null;
